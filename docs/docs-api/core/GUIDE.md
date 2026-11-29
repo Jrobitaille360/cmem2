@@ -105,8 +105,9 @@ via `POST /users/resend-verification-email`, elle-même limitée à 5 demandes p
 
 ```txt
 POST /auth/send-code         → code OTP envoyé par email (15 min)
-                               ↳ si email inconnu : compte auto-créé silencieusement (Option A)
+                               ↳ si email inconnu : code envoyé, aucun compte créé
 POST /auth/verify-code       → { token, user, subscriptions }
+                               ↳ si email inconnu et code valide : compte créé (création différée)
 ```
 
 ### 3. Renouvellement sans re-login (mobile)
@@ -141,7 +142,7 @@ Sur `dev-cmem2` uniquement, `PASSWORD_RESET_TEST_CODE=654321` force un code fixe
 | Méthode | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
 | POST | `/auth/login` | Non | Email + mot de passe → JWT + subscriptions |
-| POST | `/auth/send-code` | Non | Demander code OTP (auto-register si email inconnu) |
+| POST | `/auth/send-code` | Non | Demander code OTP (compte créé à verify-code si email inconnu) |
 | POST | `/auth/verify-code` | Non | Vérifier OTP → JWT + subscriptions |
 | POST | `/auth/refresh` | Non | Renouveler via device token (rate-limited par `device_id`) |
 | GET | `/auth/me` | JWT | Infos utilisateur courant |
@@ -189,7 +190,7 @@ Réponse générique `200` (même si email inconnu) :
 { "message": "Si cet email est enregistré, un code de connexion vous a été envoyé." }
 ```
 
-**Auto-register Option A** : si l'email est inconnu du système, un compte est créé silencieusement (`email_verified=1`, mot de passe aléatoire inutilisable) et un code OTP est envoyé. L'utilisateur peut se connecter sans avoir inscrit de mot de passe.
+**Création différée** (#550, depuis le 2026-11-28) : si l'email est inconnu du système, un code OTP est envoyé mais aucun compte n'est créé. `POST /auth/verify-code` crée le compte quand le code est validé (`email_verified=1`, mot de passe aléatoire inutilisable, `access_status=pending` sauf invitation valide) et prévient l'admin à ce moment. L'utilisateur peut se connecter sans avoir inscrit de mot de passe ; le contrat client (send-code puis verify-code) est inchangé.
 
 `403` retourné uniquement si le compte **existe** mais que l'email n'est pas vérifié.
 

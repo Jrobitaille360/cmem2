@@ -218,11 +218,9 @@ class UserManagerController {
             $user->email_verified = 0;
             $user->profile_image = 'default.jpg'; // Avatar par défaut            
             if ($user->create()) {
-                // Accès sur approbation : courriel invité → approuvé dès la création
-                $accessService = new \Access\Services\AccessApprovalService();
-                if (!$accessService->applyInvitationFor((int) $user->id)) {
-                    $accessService->notifyAdminPendingSignup((int) $user->id);
-                }
+                // Accès sur approbation : courriel invité → approuvé dès la création.
+                // Notification admin différée à la vérification du courriel (confirmEmail, #550).
+                (new \Access\Services\AccessApprovalService())->applyInvitationFor((int) $user->id);
 
                 // Récupérer l'utilisateur créé avec toutes ses données
                 $createdUser = $user->findById($user->id);
@@ -810,7 +808,11 @@ class UserManagerController {
             }
             // Update email_verified
             $userModel->markEmailAsVerified($userId);
-            
+
+            // Adresse prouvée : prévenir l'admin si le compte attend une approbation (#550).
+            // notifyAdminPendingSignup() ne fait rien si le compte n'est pas pending.
+            (new \Access\Services\AccessApprovalService())->notifyAdminPendingSignup((int) $userId);
+
             // Soft delete du token de reset s'il a été utilisé
             $stmt = $pdo->prepare("UPDATE email_verifications SET deleted_at = NOW() WHERE token = :token");
             $stmt->execute(['token' => $input['token']]);

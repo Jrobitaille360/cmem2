@@ -186,42 +186,14 @@ class AuthController
             return;
         }
 
-        if (!$userData || !empty($userData['deleted_at'])) {
-            if (!$userData) {
-                // Option A : auto-register silencieux — crée le compte et continue le flux OTP
-                $newUser                 = new User();
-                $newUser->name           = strstr($email, '@', true);
-                $newUser->email          = $email;
-                $newUser->password_hash  = password_hash(bin2hex(random_bytes(32)), PASSWORD_BCRYPT);
-                $newUser->email_verified = 1;
+        // Courriel inconnu : création différée (plan login-bot-defense phase 5, #550).
+        // Aucun compte n'est créé ici : verify-code le crée quand l'OTP prouve la
+        // possession de l'adresse. Un bot qui n'enchaîne que des send-code ne laisse
+        // plus de compte ni de notification admin.
+        $isNewEmail = !$userData;
+        $otpName    = $isNewEmail ? strstr($email, '@', true) : $userData['name'];
 
-                if (!$newUser->create()) {
-                    LogService::error('Échec auto-register send-code', ['email' => $email]);
-                    LoggingMiddleware::logExit(200);
-                    Response::success('Code envoyé', $genericOk);
-                    return;
-                }
-
-                $userData = $userModel->findByEmail($email);
-                if ($userData) {
-                    $accessService = new \Access\Services\AccessApprovalService();
-                    if ($accessService->applyInvitationFor((int) $userData['id'])) {
-                        $userData = $userModel->findByEmail($email);
-                    } else {
-                        $accessService->notifyAdminPendingSignup((int) $userData['id']);
-                    }
-                }
-                LogService::info('Compte auto-créé via send-code (Option A)', ['email' => $email]);
-            } else {
-                // Compte supprimé : retour générique, pas de recréation
-                LogService::warning('Code OTP demandé pour compte supprimé', ['email' => $email]);
-                LoggingMiddleware::logExit(200);
-                Response::success('Code envoyé', $genericOk);
-                return;
-            }
-        }
-
-        if (empty($userData['email_verified'])) {
+        if (!$isNewEmail && empty($userData['email_verified'])) {
             LoggingMiddleware::logExit(403);
             Response::error('Email non vérifié', [
                 'code'    => 'EMAIL_NOT_VERIFIED',
@@ -246,7 +218,7 @@ class AuthController
             $forceCode    = (defined('APP_ENV') && APP_ENV === 'development' && defined('TMP_CODE') && TMP_CODE !== '') ? TMP_CODE : null;
             $code         = OtpService::generateAndStore($email, $forceCode);
             $emailService = new EmailService();
-            if (!$emailService->sendOtpCode($email, $userData['name'], $code)) {
+            if (!$emailService->sendOtpCode($email, $otpName, $code)) {
                 // Échec SMTP / mail() : ne pas annoncer un code qui n'arrivera jamais (#534)
                 LogService::error('Échec envoi courriel code OTP', ['email' => $email]);
                 LoggingMiddleware::logExit(500);
@@ -304,7 +276,7 @@ class AuthController
         }
 
         $userModel = new User();
-        $userData  = $userModel->findByEmail($email);
+        $userData  = $userModel->findByEmail($email) ?: $this->createOtpAccount($email);
 
         if (!$userData) {
             LoggingMiddleware::logExit(401);
@@ -313,6 +285,44 @@ class AuthController
         }
 
         $this->issueToken($userData, 'OTP');
+    }
+
+    /**
+     * Création différée du compte OTP (#550) : appelée par verify-code une fois le
+     * code validé, donc l'adresse est prouvée (email_verified = 1). Invitation valide
+     * → approuvé d'office ; sinon pending + notification admin.
+     */
+    private function createOtpAccount(string $email): ?array
+    {
+        $userModel               = new User();
+        $newUser                 = new User();
+        $newUser->name           = strstr($email, '@', true);
+        $newUser->email          = $email;
+        $newUser->password_hash  = password_hash(bin2hex(random_bytes(32)), PASSWORD_BCRYPT);
+        $newUser->email_verified = 1;
+
+        try {
+            $created = $newUser->create();
+        } catch (\Throwable $e) {
+            $created = false; // UNIQUE users.email : verify-code concurrent, ou compte supprimé
+        }
+        if (!$created) {
+            LogService::warning('Création différée du compte OTP impossible', ['email' => $email]);
+            return $userModel->findByEmail($email) ?: null;
+        }
+
+        $userData = $userModel->findByEmail($email);
+        if (!$userData) {
+            return null;
+        }
+        $accessService = new \Access\Services\AccessApprovalService();
+        if ($accessService->applyInvitationFor((int) $userData['id'])) {
+            $userData = $userModel->findByEmail($email);
+        } else {
+            $accessService->notifyAdminPendingSignup((int) $userData['id']);
+        }
+        LogService::info('Compte créé à la vérification OTP (création différée)', ['email' => $email]);
+        return $userData ?: null;
     }
 
     // -----------------------------------------------------------------------
