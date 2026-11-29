@@ -23,7 +23,9 @@
 | Tests en échec (`private/tests/test_auth_constant_time.php`) | 2026-11-28 | 2026-11-28 | 2 échecs attendus : médiane 12,3 ms (inconnu) contre 70 ms (connu) ; constante absente. Section HTTP déjà conforme (401, même message) |
 | Implémentation : `User::DUMMY_PASSWORD_HASH` (coût 10) + `password_verify` factice dans `authenticate()` | 2026-11-28 | 2026-11-28 | 5/5 ; médiane en processus 80 ms (inconnu) contre 99 ms (connu) |
 | Non-régression : suite complète (cible dev-cmem) | 2026-11-28 | 2026-11-28 | 3439/3439, 0 échec |
-| Déploiement dev puis vérification HTTP (section 4) | | | En attente de confirmation |
+| Déploiement dev (`e57639b`) puis vérification HTTP (section 4) | 2026-11-28 | 2026-11-28 | 5/5 ; médiane HTTP avant 119 ms (connu) contre 84 ms (inconnu), après 112-114 ms contre 121-134 ms : l'écart n'est plus que du bruit réseau |
+
+- Fin de la phase 1 : 2026-11-28. Déploiement prod à faire avec la prochaine release.
 
 ### Notes
 
