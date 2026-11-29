@@ -6,6 +6,7 @@ use AuthGroups\Models\JwtBlacklist;
 use AuthGroups\Models\User;
 use AuthGroups\Services\JwtService;
 use AuthGroups\Services\RateLimitService;
+use AuthGroups\Services\RiskService;
 use AuthGroups\Services\OtpService;
 use AuthGroups\Services\DeviceTokenService;
 use AuthGroups\Services\EmailService;
@@ -62,6 +63,13 @@ class AuthController
                 'error'   => 'RATE_LIMIT_EXCEEDED',
                 'message' => 'Trop d\'échecs consécutifs. Réessayez dans ' . RATE_LIMIT_AUTH_WINDOW_MINUTES . ' minutes.',
             ], 429);
+            return;
+        }
+
+        // Tri de risque avant tout bcrypt. Une requête bloquée compte comme un échec :
+        // le blocage tient tant que l'attaque dure.
+        if (RiskService::blockIfRisky($email, 'login', $input['device_id'] ?? null)) {
+            RateLimitService::record($email, 'login');
             return;
         }
 
@@ -162,6 +170,11 @@ class AuthController
 
         if (!$useFixedCode) {
             RateLimitService::record($email, 'send-code');
+
+            // Tri de risque (toutes IP, global) avant tout envoi de courriel
+            if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null)) {
+                return;
+            }
         }
 
         $userModel = new User();
@@ -363,6 +376,10 @@ class AuthController
             return;
         }
         RateLimitService::record($email, 'send-code');
+
+        if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null)) {
+            return;
+        }
 
         $pending = (new User())->findPendingDeletionByEmail($email);
 

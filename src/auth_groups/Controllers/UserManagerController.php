@@ -11,6 +11,7 @@ use AuthGroups\Utils\Validator;
 use AuthGroups\Utils\Database;
 use AuthGroups\Services\LogService;
 use AuthGroups\Services\RateLimitService;
+use AuthGroups\Services\RiskService;
 use AuthGroups\Services\UserSessionService;
 use AuthGroups\Middleware\LoggingMiddleware;
 use Access\Services\EntitlementService;
@@ -868,6 +869,11 @@ class UserManagerController {
             }
             if (!$useFixedCode) {
                 RateLimitService::record($email, 'verify-email-req');
+
+                // Tri de risque (toutes IP, global) avant tout envoi de courriel
+                if (RiskService::blockIfRisky($email, 'verify-email-req', $input['device_id'] ?? null)) {
+                    return false;
+                }
             }
 
             $userModel = new User();

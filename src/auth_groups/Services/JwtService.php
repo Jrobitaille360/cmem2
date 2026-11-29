@@ -149,18 +149,9 @@ class JwtService
      */
     private static function getRequestContext(): array
     {
-        $ip = '0.0.0.0';
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $candidate = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
-            if (filter_var($candidate, FILTER_VALIDATE_IP)) {
-                $ip = $candidate;
-            }
-        } elseif (!empty($_SERVER['REMOTE_ADDR'])) {
-            $ip = $_SERVER['REMOTE_ADDR'];
-        }
-
         return [
-            'ip'     => $ip,
+            // X-Forwarded-For honoré seulement derrière TRUSTED_PROXIES
+            'ip'     => RateLimitService::getClientIp(),
             'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN',
             'route'  => $_SERVER['REQUEST_URI']    ?? 'UNKNOWN',
         ];

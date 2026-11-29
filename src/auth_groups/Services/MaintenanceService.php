@@ -151,7 +151,7 @@ class MaintenanceService implements MaintenanceTaskInterface
     {
         try {
             if ($this->dryRun) {
-                $window = defined('RATE_LIMIT_AUTH_WINDOW_MINUTES') ? (int) RATE_LIMIT_AUTH_WINDOW_MINUTES : 10;
+                $window = RateLimitService::retentionMinutes();
                 $stmt   = $db->prepare("SELECT COUNT(*) FROM login_attempts WHERE created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)");
                 $stmt->execute([$window]);
                 $result['rows_deleted']['login_attempts (expired window)'] = (int) $stmt->fetchColumn();

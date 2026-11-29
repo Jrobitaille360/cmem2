@@ -116,7 +116,7 @@ class RateLimitService
      */
     public static function deleteExpired(): int
     {
-        $window = defined('RATE_LIMIT_AUTH_WINDOW_MINUTES') ? RATE_LIMIT_AUTH_WINDOW_MINUTES : 10;
+        $window = self::retentionMinutes();
         $db     = Database::getInstance()->getConnection();
         $stmt   = $db->prepare(
             'DELETE FROM login_attempts
@@ -126,25 +126,51 @@ class RateLimitService
         return $stmt->rowCount();
     }
 
+    /**
+     * Durée de conservation des tentatives : la plus longue fenêtre qui les lit
+     * (rate limit par couple courriel + IP, ou tri de risque RiskService).
+     */
+    public static function retentionMinutes(): int
+    {
+        $rate = defined('RATE_LIMIT_AUTH_WINDOW_MINUTES') ? (int) RATE_LIMIT_AUTH_WINDOW_MINUTES : 10;
+        return max($rate, RiskService::windowMinutes());
+    }
+
     // -----------------------------------------------------------------------
     // Helper
     // -----------------------------------------------------------------------
 
     /**
-     * Retourne l'adresse IP réelle du client (supporte les proxies via X-Forwarded-For).
+     * Retourne l'adresse IP réelle du client.
      * Public : sert aussi de clé d'identification pour les endpoints publics anonymes
      * (ex. booking) qui n'ont pas d'email à passer à check()/record().
      */
     public static function getClientIp(): string
     {
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            // Prendre la première IP de la chaîne (IP du client original)
-            $ip = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+        $trusted = defined('TRUSTED_PROXIES') ? TRUSTED_PROXIES : [];
+        return self::resolveClientIp($_SERVER, is_array($trusted) ? $trusted : []);
+    }
+
+    /**
+     * X-Forwarded-For n'est honoré que si la connexion vient d'un proxy de confiance
+     * (TRUSTED_PROXIES) : sinon n'importe quel client peut le forger et contourner
+     * toutes les limites par IP.
+     *
+     * @param array    $server  $_SERVER ou équivalent
+     * @param string[] $trusted IP des proxies de confiance
+     */
+    public static function resolveClientIp(array $server, array $trusted): string
+    {
+        $remote = $server['REMOTE_ADDR'] ?? '0.0.0.0';
+
+        if (!empty($server['HTTP_X_FORWARDED_FOR']) && in_array($remote, $trusted, true)) {
+            // Première IP de la chaîne = client original
+            $ip = trim(explode(',', $server['HTTP_X_FORWARDED_FOR'])[0]);
             if (filter_var($ip, FILTER_VALIDATE_IP)) {
                 return $ip;
             }
         }
 
-        return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        return $remote;
     }
 }

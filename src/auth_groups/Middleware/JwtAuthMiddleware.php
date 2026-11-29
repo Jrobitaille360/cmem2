@@ -159,13 +159,8 @@ class JwtAuthMiddleware
 
     private static function getClientIp(): string
     {
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $ip = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
-            if (filter_var($ip, FILTER_VALIDATE_IP)) {
-                return $ip;
-            }
-        }
-        return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        // X-Forwarded-For honoré seulement derrière TRUSTED_PROXIES
+        return \AuthGroups\Services\RateLimitService::getClientIp();
     }
 
     private static function getTokenFromRequest(): ?string

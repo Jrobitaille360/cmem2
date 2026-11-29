@@ -60,6 +60,14 @@ En passant `device_id` (UUID stable côté client) lors du login ou de la vérif
 
 5 tentatives maximum par email+IP toutes les 10 minutes sur `/auth/login`, `/auth/send-code`, `/users/request-password-reset` et `/users/reset-password`. HTTP 429 au dépassement.
 
+Tri de risque (depuis 2026-11-28) sur `/auth/login`, `/auth/send-code`, `/auth/restore-account`, `/users/request-password-reset` et `/users/resend-verification-email`, avant toute vérification de mot de passe et tout envoi de courriel :
+
+- trop de tentatives sur un même courriel **toutes IP confondues** (défaut 50 / 15 min) : `429 RATE_LIMIT_EXCEEDED`, même contrat que la limite par email+IP ;
+- un appareil connu (`device_id` envoyé dans le corps et associé au compte par un device token actif) n'est jamais bloqué par ce tri : envoyer `device_id` sur ces endpoints quand le client en a un ;
+- `429 CHALLENGE_REQUIRED` est prévu pour le CAPTCHA (phase 3) et n'est pas émis tant que le serveur est en mode `observe` (défaut). Les clients peuvent déjà le traiter comme un 429 générique.
+
+L'IP client est `REMOTE_ADDR` : `X-Forwarded-For` n'est honoré que derrière un proxy de confiance (`TRUSTED_PROXIES`).
+
 ### Politique de mot de passe
 
 Une seule politique, appliquée à **tous** les points d'entrée acceptant un mot de passe

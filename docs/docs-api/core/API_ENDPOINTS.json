@@ -63,7 +63,7 @@
             "401": "Email ou mot de passe incorrect",
             "403": "Email non vérifié",
             "422": "device_id fourni mais non UUID (format 8-4-4-4-12) → errors.device_id ; vérifié avant le mot de passe / le code, qui n'est donc pas consommé",
-            "429": "Trop de tentatives — réessayez dans 10 minutes (5 max / 10 min par email+IP)"
+            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED réservé au mode RISK_MODE=enforce (CAPTCHA, phase 3) : non émis tant que le serveur est en mode observe"
           }
         },
         {
@@ -87,7 +87,7 @@
             "400": "Email manquant ou format invalide",
             "403": "Email existant mais non vérifié",
             "409": "Compte en attente de suppression définitive — errors.error_code = ACCOUNT_PENDING_DELETION, errors.purge_scheduled_at = date ISO 8601 UTC de l'effacement physique",
-            "429": "Trop de tentatives — réessayez dans 10 minutes (5 max / 10 min par email+IP)",
+            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED réservé au mode RISK_MODE=enforce (CAPTCHA, phase 3) : non émis tant que le serveur est en mode observe",
             "500": "Erreur lors de l'envoi du code — le courriel OTP n'a pas pu être envoyé (SMTP / mail() en échec) ; aucun code n'arrivera, réessayer plus tard"
           }
         },
@@ -403,7 +403,7 @@
           "rate_limit": "5 demandes par 10 minutes par couple (email + IP)",
           "errors": {
             "400": "Email manquant ou de format invalide",
-            "429": "Trop de demandes de vérification (RATE_LIMIT_EXCEEDED)"
+            "429": "Trop de demandes de vérification (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login)"
           }
         },
         {
@@ -418,7 +418,7 @@
           "rate_limit": "5 demandes par 10 minutes par couple (email + IP)",
           "errors": {
             "400": "Email manquant ou de format invalide",
-            "429": "Trop de demandes de réinitialisation (RATE_LIMIT_EXCEEDED)"
+            "429": "Trop de demandes de réinitialisation (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login)"
           }
         },
         {

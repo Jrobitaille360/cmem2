@@ -32,6 +32,39 @@
 - Compte en délai de grâce + mauvais mot de passe : 2 bcrypt (vérification du compte en attente de suppression, puis le hash factice), contre 1 pour les autres cas. Écart mineur, déjà présent avant (1 contre 0) ; à revoir avec la phase 2 si nécessaire.
 - Le hash factice suit le coût bcrypt de PHP 8.3 (10). Si PHP passe en 8.4 (coût par défaut 12), la section 2 du test échoue : régénérer la constante.
 
+## Phase 2 — Compteurs de risque et score
+
+- Début : 2026-11-28 ; tâche cmem #540.
+- Décisions (utilisateur) : mode `observe` tant que le CAPTCHA n'existe pas (challenge journalisé, drop appliqué) ; correctif `X-Forwarded-For` inclus dans la phase (`TRUSTED_PROXIES`).
+- Choix d'implantation : un appareil connu passe aussi le seuil `drop` (sinon un attaquant verrouille le vrai usager, l'effet que la source dénonce) ; une requête login bloquée est enregistrée comme échec, pour que le blocage tienne pendant toute l'attaque ; aucune nouvelle table (`login_attempts` suffit), seulement deux index.
+
+### Critères d'acceptation
+
+1. IP client : `X-Forwarded-For` ignoré sauf si `REMOTE_ADDR` est dans `TRUSTED_PROXIES`.
+2. `decide()` : seuil courriel toutes IP → challenge ; seuil drop → drop ; mode attaque global → challenge pour un appareil inconnu ; appareil connu → allow ; `RISK_ENABLED=false` → allow.
+3. `effective()` : `observe` laisse passer challenge et applique drop ; `enforce` applique les deux.
+4. `assess()` : compte un courriel toutes IP confondues, par endpoint ; usager normal (1 échec) jamais défié ; appareil connu = device token actif (non révoqué, non expiré).
+5. Rétention de `login_attempts` >= fenêtre de risque.
+6. Migration d'index présente ; `.env.example` documente `RISK_*` et `TRUSTED_PROXIES`.
+7. HTTP : login et send-code au-delà du seuil drop → 429 `RATE_LIMIT_EXCEEDED`, aucun OTP stocké ; en mode observe, un challenge donne la réponse normale.
+
+### Étapes
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Tests en échec (`private/tests/test_auth_risk.php`) | 2026-11-28 | 2026-11-28 | 1/16 : classe et méthodes absentes, login 401 et send-code 200 au-delà du seuil |
+| Implémentation : `RiskService`, `RateLimitService::resolveClientIp()` / `retentionMinutes()`, branchement dans 5 endpoints, `environment.php`, `.env.example`, migration | 2026-11-28 | 2026-11-28 | En processus 46/50 ; HTTP en attente du déploiement dev |
+| Déploiement dev (arbre de travail) | 2026-11-28 | 2026-11-28 | Login 429 OK ; send-code exempté sur dev par `AUTH_TEST_CODE` (code fixe, aucun courriel) : test déplacé sur le domaine `EMAIL_TEST_FAIL_DOMAIN`, qui emprunte le vrai chemin d'envoi. 50/50 |
+| Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-11-28 | 2026-11-28 | 429 `RATE_LIMIT_EXCEEDED` étendu, `CHALLENGE_REQUIRED` annoncé (non émis en observe), conseil d'envoyer `device_id` |
+| Non-régression : suite complète (cible dev-cmem) | 2026-11-28 | 2026-11-28 | 3512/3512, 0 échec. `REMOTE_ADDR` sur dev = IP réelle du client (aucun proxy en amont) : `TRUSTED_PROXIES` vide correct |
+
+| Migration `20261128_login_risk_indexes.sql` sur dev (`lmdkhdg5_dev_cmem2`, PDO via `.env` local) | 2026-11-28 | 2026-11-28 | `idx_risk_email` et `idx_risk_global` créés ; `test_auth_risk.php` 50/50 |
+
+### Reste à faire
+
+- Appliquer `docs/20261128_login_risk_indexes.sql` en prod avec la prochaine release (confirmation requise).
+- Passer `RISK_MODE=enforce` avec la phase 3 (CAPTCHA).
+
 ## Phase 5 — Inscription : défense anti-bot (partielle)
 
 - Début : 2026-11-28

@@ -255,6 +255,18 @@ define('SESSION_TIMEOUT', (int)($_ENV['SESSION_TIMEOUT'] ?? 3600)); // 1 heure p
 define('RATE_LIMIT_AUTH_MAX_ATTEMPTS',   (int)($_ENV['RATE_LIMIT_AUTH_MAX_ATTEMPTS']   ?? 5));
 define('RATE_LIMIT_AUTH_WINDOW_MINUTES', (int)($_ENV['RATE_LIMIT_AUTH_WINDOW_MINUTES'] ?? 10));
 
+// Tri de risque avant bcrypt / avant envoi de courriel (RiskService, login-bot-defense phase 2)
+define('RISK_ENABLED',         filter_var($_ENV['RISK_ENABLED'] ?? 'true', FILTER_VALIDATE_BOOLEAN));
+define('RISK_MODE',            in_array($_ENV['RISK_MODE'] ?? 'observe', ['observe', 'enforce'], true) ? $_ENV['RISK_MODE'] ?? 'observe' : 'observe');
+define('RISK_WINDOW_MINUTES',  (int)($_ENV['RISK_WINDOW_MINUTES']  ?? 15));
+define('RISK_EMAIL_CHALLENGE', (int)($_ENV['RISK_EMAIL_CHALLENGE'] ?? 10));
+define('RISK_EMAIL_DROP',      (int)($_ENV['RISK_EMAIL_DROP']      ?? 50));
+define('RISK_GLOBAL_PER_MIN',  (int)($_ENV['RISK_GLOBAL_PER_MIN']  ?? 100));
+
+// Proxies de confiance (liste séparée par des virgules) : seuls eux peuvent fournir
+// X-Forwarded-For. Vide = API servie en direct, l'en-tête est ignoré.
+define('TRUSTED_PROXIES', array_values(array_filter(array_map('trim', explode(',', (string)($_ENV['TRUSTED_PROXIES'] ?? ''))))));
+
 // ============================================
 // SUPPRESSION DE COMPTE — délai de grâce (Loi 25)
 // ============================================

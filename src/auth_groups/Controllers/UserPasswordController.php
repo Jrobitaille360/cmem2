@@ -5,6 +5,7 @@ namespace AuthGroups\Controllers;
 use AuthGroups\Models\User;
 use AuthGroups\Services\EmailService;
 use AuthGroups\Services\RateLimitService;
+use AuthGroups\Services\RiskService;
 use AuthGroups\Utils\Response;
 use AuthGroups\Utils\RoleHelper;
 use AuthGroups\Utils\Validator;
@@ -78,6 +79,11 @@ class UserPasswordController {
         }
         if (!$useFixedCode) {
             RateLimitService::record($email, 'pwd-reset-req');
+
+            // Tri de risque (toutes IP, global) avant tout envoi de courriel
+            if (RiskService::blockIfRisky($email, 'pwd-reset-req', $input['device_id'] ?? null)) {
+                return false;
+            }
         }
 
         $user = new User();
