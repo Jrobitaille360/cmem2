@@ -9,6 +9,14 @@ use PDO;
  * Version simplifiée sans injection de dépendance
  */
 class User extends BaseModel {
+    /**
+     * Hash bcrypt factice (mot de passe aléatoire jeté) : authenticate() le vérifie
+     * quand le courriel est inconnu, pour que le temps de réponse ne révèle pas
+     * l'existence d'un compte (plan login-bot-defense, phase 1, task #539).
+     * Doit garder le même coût que PASSWORD_DEFAULT (test_auth_constant_time.php).
+     */
+    public const DUMMY_PASSWORD_HASH = '$2y$10$EDlReESH7by0xPD3UjCDkeGOxVPJiDpg0fwVjl5ANIiJ0kao2xnu.';
+
     protected $table = 'users';
     
     // Propriétés basées sur le nouveau schéma
@@ -191,7 +199,12 @@ class User extends BaseModel {
      */
     public function authenticate($email, $password) {
         $user = $this->findByEmail($email);
-        if ($user && password_verify($password, $user['password_hash'])) {
+        if (!$user) {
+            // Même coût bcrypt qu'un compte existant : pas d'oracle temporel.
+            password_verify((string) $password, self::DUMMY_PASSWORD_HASH);
+            return false;
+        }
+        if (password_verify($password, $user['password_hash'])) {
             // Vérifier si l'email est vérifié
             if (!$user['email_verified']) {
                 // Retourner un objet spécial pour indiquer que l'email n'est pas vérifié

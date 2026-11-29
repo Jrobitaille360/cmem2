@@ -12,6 +12,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 ### Sécurité
 
 - Dépendances : `paragonie/sodium_compat` 2.5.0 → 2.6.0 (validation incorrecte des clés publiques Ed25519, PKSA-32g2-byr9-drtw) et `symfony/http-client` 7.4.14 → 7.4.23 (CVE-2026-121971 `ScopingHttpClient` qui envoie les identifiants vers d'autres origines ; CVE-2026-123119 DNS rebinding `NoPrivateNetworkHttpClient`), avec `symfony/*-contracts` 3.8.1 et polyfills 1.43.0. `composer audit` : aucune vulnérabilité.
+- Login à temps constant (task #539, plan login-bot-defense phase 1) : `POST /auth/login` avec un courriel inconnu exécute maintenant un `password_verify` contre un hash bcrypt factice (`User::DUMMY_PASSWORD_HASH`, même coût que `PASSWORD_DEFAULT`). Le temps de réponse ne permet plus d'énumérer les comptes existants (avant : ~12 ms inconnu contre ~70 ms connu). Réponse inchangée (401 « Email ou mot de passe incorrect »). Tests : `test_auth_constant_time.php` (5).
 
 ### Modifié
 
