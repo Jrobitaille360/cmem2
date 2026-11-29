@@ -12,6 +12,7 @@ use AuthGroups\Utils\Database;
 use AuthGroups\Services\LogService;
 use AuthGroups\Services\RateLimitService;
 use AuthGroups\Services\RiskService;
+use AuthGroups\Services\SignupGuardService;
 use AuthGroups\Services\UserSessionService;
 use AuthGroups\Middleware\LoggingMiddleware;
 use Access\Services\EntitlementService;
@@ -196,6 +197,26 @@ class UserManagerController {
                 }
             }
 
+            // Défense anti-bot (login-bot-defense phase 5) : filtre puis limites d'inscription
+            $signupEmail = strtolower(trim($input['email']));
+            if (!SignupGuardService::isAcceptableEmail($signupEmail)) {
+                LogService::warning('Inscription refusée par le filtre d\'adresse', ['email' => $signupEmail]);
+                LoggingMiddleware::logExit(422);
+                Response::error('Adresse courriel non acceptée', [
+                    'error'   => 'EMAIL_NOT_ACCEPTED',
+                    'message' => 'Utilisez une adresse courriel personnelle permanente.',
+                ], 422);
+                return false;
+            }
+            if (!SignupGuardService::allowSignup($signupEmail)) {
+                LoggingMiddleware::logExit(429);
+                Response::error('Trop d\'inscriptions', [
+                    'error'   => 'RATE_LIMIT_EXCEEDED',
+                    'message' => 'Trop d\'inscriptions récentes. Réessayez plus tard.',
+                ], 429);
+                return false;
+            }
+
             $user = new User();
 
             // Vérifier si l'email existe déjà (incluant les comptes supprimés)
@@ -219,6 +240,8 @@ class UserManagerController {
             $user->email_verified = 0;
             $user->profile_image = 'default.jpg'; // Avatar par défaut            
             if ($user->create()) {
+                SignupGuardService::record($signupEmail);
+
                 // Accès sur approbation : courriel invité → approuvé dès la création.
                 // Notification admin différée à la vérification du courriel (confirmEmail, #550).
                 (new \Access\Services\AccessApprovalService())->applyInvitationFor((int) $user->id);

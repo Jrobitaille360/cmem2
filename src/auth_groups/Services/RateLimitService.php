@@ -128,12 +128,13 @@ class RateLimitService
 
     /**
      * Durée de conservation des tentatives : la plus longue fenêtre qui les lit
-     * (rate limit par couple courriel + IP, ou tri de risque RiskService).
+     * (rate limit par couple courriel + IP, tri de risque RiskService, limites
+     * d'inscription SignupGuardService).
      */
     public static function retentionMinutes(): int
     {
         $rate = defined('RATE_LIMIT_AUTH_WINDOW_MINUTES') ? (int) RATE_LIMIT_AUTH_WINDOW_MINUTES : 10;
-        return max($rate, RiskService::windowMinutes());
+        return max($rate, RiskService::windowMinutes(), SignupGuardService::WINDOW_MINUTES);
     }
 
     // -----------------------------------------------------------------------

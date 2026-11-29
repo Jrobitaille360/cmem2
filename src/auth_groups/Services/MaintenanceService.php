@@ -43,6 +43,7 @@ class MaintenanceService implements MaintenanceTaskInterface
         $this->purgePasswordResets($db, $result);
         $this->cleanupSessions($db, $result);
         $this->purgeDeletedUsers($db, $result);
+        $this->purgeUnverifiedPendingUsers($db, $result);
         return $result;
     }
 
@@ -338,6 +339,38 @@ class MaintenanceService implements MaintenanceTaskInterface
         } catch (\Throwable $e) {
             $result['errors'][] = 'purgeDeletedUsers: ' . $e->getMessage();
             LogService::error('Maintenance[auth_groups] purgeDeletedUsers', ['exception' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Comptes pending jamais vérifiés ni connectés, plus vieux que
+     * SIGNUP_PENDING_PURGE_DAYS jours (inscriptions de bots, login-bot-defense phase 5).
+     */
+    private function purgeUnverifiedPendingUsers(\PDO $db, array &$result): void
+    {
+        try {
+            $days    = SignupGuardService::purgeDays();
+            $label   = "users (pending non vérifiés >{$days}d, purge physique)";
+            $userIds = SignupGuardService::findPurgeablePending($db, $days);
+
+            $result['rows_deleted'][$label] = 0;
+
+            foreach ($userIds as $userId) {
+                $report = AccountPurgeService::purgeUser($db, $userId, $this->dryRun);
+                // En dry-run, purgeUser ne supprime rien : compter le compte trouvé
+                $result['rows_deleted'][$label] += $this->dryRun ? 1 : (int) $report['user_deleted'];
+
+                foreach ($report['warnings'] as $warning) {
+                    $result['warnings'][] = "purge pending {$userId}: {$warning}";
+                }
+            }
+
+            if (!$this->dryRun && $userIds) {
+                LogService::info('Maintenance : comptes pending non vérifiés purgés', ['count' => count($userIds), 'days' => $days]);
+            }
+        } catch (\Throwable $e) {
+            $result['errors'][] = 'purgeUnverifiedPendingUsers: ' . $e->getMessage();
+            LogService::error('Maintenance[auth_groups] purgeUnverifiedPendingUsers', ['exception' => $e->getMessage()]);
         }
     }
 

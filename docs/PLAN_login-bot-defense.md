@@ -116,7 +116,7 @@ Limites de l'environnement :
   - `CaptchaService` + variables `.env` (`TURNSTILE_SECRET`, `CAPTCHA_SIMULATION`) ;
   - accepter `captcha_token` sur les 4 endpoints ; un jeton valide transforme `challenge` en `allow` ;
   - directive vers cmem_web (#8) pour afficher le widget sur `CHALLENGE_REQUIRED` ; évaluer les clients Flutter.
-- Enjeux : dépendance à un service externe (prévoir le comportement en cas de panne : échec fermé ou ouvert, à décider) ; aucun client ne doit casser tant qu'il ne gère pas `CHALLENGE_REQUIRED`.
+- Enjeux : dépendance à un service externe (en cas de panne de `siteverify` : **échec ouvert**, décidé le 2026-11-28 — la requête passe et un avertissement est journalisé ; `drop` reste appliqué par `RiskService`) ; aucun client ne doit casser tant qu'il ne gère pas `CHALLENGE_REQUIRED`.
 - Tests :
   - jeton valide (simulation) donne `allow` ;
   - jeton absent ou invalide donne `CHALLENGE_REQUIRED` ;

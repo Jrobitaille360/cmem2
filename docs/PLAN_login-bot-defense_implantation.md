@@ -88,3 +88,29 @@
 | Adaptation de `test_access_approval.php` 1.4 (supposait la création par `send-code`) | 2026-11-28 | 2026-11-28 | 102/102 en local |
 | Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-11-28 | 2026-11-28 | « Option A » remplacée par « création différée » |
 | Déploiement dev (arbre de travail) et suite complète | 2026-11-28 | 2026-11-28 | 3462/3462, 0 échec (inclut `test_auth_constant_time` et `test_auth_deferred_signup`) |
+
+### Itération 2 — filtre, limites d'inscription, purge
+
+- Décision : finir la phase 5 avant la phase 3 (aucune dépendance externe). Le défi CAPTCHA sur register et send-code reste lié à la phase 3.
+- Choix : la partie locale triviale est une liste exacte (pas d'heuristique) ; `register` refuse explicitement (422, il révèle déjà l'existence d'un compte par 409), `send-code` refuse en silence (réponse générique) ; limites exemptées sur le chemin `AUTH_TEST_CODE` (aucun courriel), comme le rate limit existant ; aucune migration (`idx_users_created_at` et `idx_risk_global` suffisent).
+- Seuils dev : `SIGNUP_MAX_PER_IP_HOUR=500`, `SIGNUP_MAX_GLOBAL_HOUR=1000` dans `private/utilitaires/.env.dev.online` et le `.env` local (une passe de la suite crée ~28 comptes depuis la même IP).
+
+Critères d'acceptation :
+
+1. Filtre : domaine jetable (ou sous-domaine) et partie locale triviale refusés ; adresses normales et de test acceptées.
+2. `/users/register` refusé : 422 `EMAIL_NOT_ACCEPTED`, aucun compte créé.
+3. `send-code` vers une adresse refusée et inconnue : 200 générique, aucun OTP.
+4. Limites par IP et globale sur 1 h (0 = désactivé) : register 429 `RATE_LIMIT_EXCEEDED`.
+5. Rétention de `login_attempts` >= 60 min.
+6. Purge `MaintenanceService` des comptes pending non vérifiés, jamais connectés, plus vieux que N jours ; épargne récents, approuvés, vérifiés, connectés ; dry-run respecté.
+7. `.env.example` documente `SIGNUP_*`.
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Tests en échec (`private/tests/test_signup_guard.php`) | 2026-11-28 | 2026-11-28 | 2/14 : classe absente, rétention 15 min, register 201 sur mailinator et `a@…`, OTP stocké |
+| Implémentation : `SignupGuardService`, liste `disposable_domains.txt`, branchement register + send-code, purge `MaintenanceService`, `environment.php`, `.env.example` | 2026-11-28 | 2026-11-28 | En processus 43/49 ; HTTP en attente du déploiement |
+| Déploiement dev (arbre de travail) | 2026-11-28 | 2026-11-28 | 49/49 |
+| Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-11-28 | 2026-11-28 | register : 422 `EMAIL_NOT_ACCEPTED`, 429, purge ; send-code : refus silencieux |
+| Non-régression : suite complète (cible dev-cmem) | 2026-11-28 | 2026-11-28 | 3561/3561, 0 échec. Prod (lecture seule) : 0 compte pending non vérifié, la première purge n'effacera rien |
+
+Reste (phase 5) : défi CAPTCHA sur register et send-code (phase 3) ; avant la prod, compter les comptes que la première purge effacera.

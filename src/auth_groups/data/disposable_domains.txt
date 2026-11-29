@@ -1,0 +1,49 @@
+# Domaines de courriel jetables refusés à l'inscription (SignupGuardService).
+# Un domaine par ligne, en minuscules ; les sous-domaines sont aussi refusés.
+# Liste locale volontairement courte (services les plus utilisés par les bots) :
+# la rafraîchir au besoin, sans dépendance externe.
+10minutemail.com
+10minutemail.net
+burnermail.io
+discard.email
+dispostable.com
+emailondeck.com
+fakeinbox.com
+getairmail.com
+getnada.com
+grr.la
+guerrillamail.biz
+guerrillamail.com
+guerrillamail.de
+guerrillamail.info
+guerrillamail.net
+guerrillamail.org
+guerrillamailblock.com
+inboxkitten.com
+mail-temp.com
+maildrop.cc
+mailinator.com
+mailinator.net
+mailnesia.com
+mintemail.com
+moakt.com
+mohmal.com
+mytemp.email
+nada.email
+sharklasers.com
+spam4.me
+spamgourmet.com
+temp-mail.io
+temp-mail.org
+tempail.com
+tempmail.com
+tempmail.net
+tempmailo.com
+tempr.email
+throwawaymail.com
+trashmail.com
+trashmail.de
+trashmail.net
+yopmail.com
+yopmail.fr
+yopmail.net

@@ -263,6 +263,12 @@ define('RISK_EMAIL_CHALLENGE', (int)($_ENV['RISK_EMAIL_CHALLENGE'] ?? 10));
 define('RISK_EMAIL_DROP',      (int)($_ENV['RISK_EMAIL_DROP']      ?? 50));
 define('RISK_GLOBAL_PER_MIN',  (int)($_ENV['RISK_GLOBAL_PER_MIN']  ?? 100));
 
+// Inscription (SignupGuardService, login-bot-defense phase 5) : limites sur 1 h glissante
+// (0 = désactivé) et purge des comptes pending jamais vérifiés (0 = jamais).
+define('SIGNUP_MAX_PER_IP_HOUR',    (int)($_ENV['SIGNUP_MAX_PER_IP_HOUR']    ?? 10));
+define('SIGNUP_MAX_GLOBAL_HOUR',    (int)($_ENV['SIGNUP_MAX_GLOBAL_HOUR']    ?? 100));
+define('SIGNUP_PENDING_PURGE_DAYS', (int)($_ENV['SIGNUP_PENDING_PURGE_DAYS'] ?? 7));
+
 // Proxies de confiance (liste séparée par des virgules) : seuls eux peuvent fournir
 // X-Forwarded-For. Vide = API servie en direct, l'en-tête est ignoré.
 define('TRUSTED_PROXIES', array_values(array_filter(array_map('trim', explode(',', (string)($_ENV['TRUSTED_PROXIES'] ?? ''))))));

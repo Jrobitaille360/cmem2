@@ -312,6 +312,14 @@ Réponse `200` :
 
 Un email de vérification est envoyé. La connexion est bloquée (403) tant que l'email n'est pas vérifié.
 
+Défense anti-bot (depuis 2026-11-28) :
+
+- adresse d'un domaine jetable (mailinator, yopmail…) ou partie locale triviale (1 caractère, `test`, `asdf`…) : `422 EMAIL_NOT_ACCEPTED` ;
+- trop d'inscriptions récentes depuis la même IP ou au total (1 h glissante) : `429 RATE_LIMIT_EXCEEDED` ;
+- un compte jamais vérifié, jamais connecté et non approuvé est purgé après 7 jours.
+
+`POST /auth/send-code` applique le même filtre et les mêmes limites à un courriel inconnu (future inscription), mais sans le dire : réponse générique 200, aucun code envoyé.
+
 ### Lecture de l'avatar (pas d'endpoint GET)
 
 Il n'existe pas de route `GET /users/avatar`. L'upload (`POST /users/avatar`) retourne

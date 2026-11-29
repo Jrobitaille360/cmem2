@@ -7,6 +7,7 @@ use AuthGroups\Models\User;
 use AuthGroups\Services\JwtService;
 use AuthGroups\Services\RateLimitService;
 use AuthGroups\Services\RiskService;
+use AuthGroups\Services\SignupGuardService;
 use AuthGroups\Services\OtpService;
 use AuthGroups\Services\DeviceTokenService;
 use AuthGroups\Services\EmailService;
@@ -213,6 +214,25 @@ class AuthController
                 'message' => 'Vérifiez votre adresse email avant de vous connecter.',
             ], 403);
             return;
+        }
+
+        // Courriel inconnu = future inscription : filtre et limites d'inscription
+        // (phase 5). Refus silencieux : même réponse générique, aucun code envoyé.
+        if ($isNewEmail) {
+            if (!SignupGuardService::isAcceptableEmail($email)) {
+                LogService::warning('send-code : adresse refusée par le filtre d\'inscription', ['email' => $email]);
+                LoggingMiddleware::logExit(200);
+                Response::success('Code envoyé', $genericOk);
+                return;
+            }
+            if (!$useFixedCode) {
+                if (!SignupGuardService::allowSignup($email)) {
+                    LoggingMiddleware::logExit(200);
+                    Response::success('Code envoyé', $genericOk);
+                    return;
+                }
+                SignupGuardService::record($email);
+            }
         }
 
         try {
