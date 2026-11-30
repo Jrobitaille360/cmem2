@@ -11,6 +11,7 @@ Version 2.2.4 · Base URL : `/`
 - [Flux typiques](#flux-typiques)
 - [Endpoints — Auth](#endpoints--auth)
 - [Endpoints — Utilisateurs](#endpoints--utilisateurs)
+- [Applications liées au compte](#applications-liées-au-compte)
 - [Suppression de compte et restauration](#suppression-de-compte-et-restauration)
 - [Endpoints — Groupes](#endpoints--groupes)
 - [Endpoints — Fichiers](#endpoints--fichiers)
@@ -85,7 +86,7 @@ Les exigences non satisfaites sont renvoyées en `400`, sous forme de tableau de
 
 ### CORS
 
-L'API répond aux préflights `OPTIONS` sans authentification (`204`, `Access-Control-Max-Age: 86400`). Si l'en-tête `Origin` figure dans la liste blanche du serveur (`ALLOWED_ORIGINS`), il est renvoyé tel quel dans `Access-Control-Allow-Origin` (+ `Vary: Origin`) ; sinon la réponse porte `Access-Control-Allow-Origin: *`. `Access-Control-Allow-Headers` inclut `Authorization` et `Content-Type` ; `Access-Control-Allow-Methods` inclut `GET, POST, PUT, PATCH, DELETE, OPTIONS`.
+L'API répond aux préflights `OPTIONS` sans authentification (`204`, `Access-Control-Max-Age: 86400`). Si l'en-tête `Origin` figure dans la liste blanche du serveur (`ALLOWED_ORIGINS`), il est renvoyé tel quel dans `Access-Control-Allow-Origin` (+ `Vary: Origin`) ; sinon la réponse porte `Access-Control-Allow-Origin: *`. `Access-Control-Allow-Headers` inclut `Authorization`, `Content-Type` et `X-App-Id` (toujours autorisé) ; `Access-Control-Allow-Methods` inclut `GET, POST, PUT, PATCH, DELETE, OPTIONS`.
 
 ### Compte de test E2E (dev seulement)
 
@@ -277,6 +278,9 @@ Réponse `200` :
 | GET | `/users/me` | JWT | Profil courant |
 | PUT | `/users/me` | JWT | Modifier profil ; accepte `timezone` (identifiant IANA, `null` = repli) |
 | DELETE | `/users/me` | JWT | Supprimer compte |
+| GET | `/users/me/apps` | JWT | Applications liées au compte (voir [Applications liées au compte](#applications-liées-au-compte)) |
+| DELETE | `/users/me/apps/{app_id}` | JWT | Délier une application et effacer ses données ; ne supprime jamais le compte |
+| GET | `/users/me/export` | JWT | Export JSON des données du compte (`?app_id=`, `?download=1`) |
 | POST | `/users/avatar` | JWT | Upload avatar (multipart) |
 | PUT | `/users/password` | JWT | Changer son mot de passe (`old_password` + `new_password`) |
 | GET | `/users` | JWT (ADMIN+) | Liste des utilisateurs (`?email=`, `?include_deleted=1` pour inclure les comptes soft-deleted) |
@@ -359,6 +363,46 @@ Matrice d'autorité (`PUT /users/{id}` champ `role`, `DELETE /users/{id}`) :
 - `ADMINISTRATEUR` : peut seulement promouvoir `UTILISATEUR → ADMINISTRATEUR` ; ne touche jamais un pair `ADMINISTRATEUR`/`SUPERADMINISTRATEUR` ; révoque un `UTILISATEUR` seulement.
 - `SUPERADMINISTRATEUR` : toute transition `UTILISATEUR ↔ ADMINISTRATEUR` ; révoque `UTILISATEUR` ou `ADMINISTRATEUR`.
 - Personne ne peut attribuer ni révoquer `SUPERADMINISTRATEUR` via l'API.
+
+---
+
+## Applications liées au compte
+
+Un même compte (courriel) sert plusieurs applications journauxdebord.com. L'API retient
+lesquelles, pour qu'un usager puisse quitter une application sans perdre les autres.
+
+### Identifier l'application
+
+Le client envoie son `app_id` : champ `app_id` du corps (ou de la query), sinon en-tête
+`X-App-Id`. Le champ a priorité. Valeurs acceptées : `cmemweb`, `puzzle`, `xmgame`,
+`jesaisquand`.
+
+| Où | Effet |
+| - | - |
+| `POST /auth/verify-code`, `POST /auth/login` | Connexion réussie → lien créé ou réactivé, `last_seen_at` mis à jour. `app_id` inconnu : ignoré, connexion acceptée |
+| `POST /items` | Item rattaché à l'application (`items.app_id`, non modifiable). Inconnu → `422` |
+| `GET /items?app_id=` | Filtre explicite. L'en-tête `X-App-Id` ne filtre jamais une liste |
+
+### Lister, délier, exporter
+
+- `GET /users/me/apps` → `{ apps: [ { app_id, linked_at, last_seen_at } ] }`.
+- `DELETE /users/me/apps/{app_id}` → efface tout de suite et définitivement le lien et les
+  données de l'application : items, réglages `/users/app/{app_id}`, pseudonyme, appareils,
+  abonnements push. Calendriers, projets, contacts, groupes et clés e2e sont conservés.
+  Réponse : `{ unlinked, items_deleted, deleted, last_link, account_deleted: false }`.
+- **Le délier ne supprime jamais le compte.** Si `last_link` vaut `true`, plus aucune
+  application n'est liée : le client propose alors `DELETE /users/me` (délai de grâce de
+  30 jours, section suivante).
+- `GET /users/me/export` → JSON de toutes les données du compte ; `?app_id=` pour une
+  seule application (même périmètre que le délier) ; `?download=1` pour un fichier
+  `export-….json`. Jamais exportés : mot de passe, jetons, clés push, blobs e2e.
+
+Exemple de parcours « quitter l'application » :
+
+```http
+GET /users/me/export?app_id=xmgame&download=1     → l'usager garde une copie
+DELETE /users/me/apps/xmgame                      → { "last_link": false, … }
+```
 
 ---
 

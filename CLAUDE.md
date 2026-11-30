@@ -21,6 +21,8 @@ php private/tests/test_access_approval.php
 php private/tests/test_account_deletion.php
 php private/tests/test_ai_summarize.php
 php private/tests/test_ai_budget.php
+php private/tests/test_app_links.php
+php private/tests/test_app_links_backfill.php
 php private/tests/test_assistant.php
 php private/tests/test_assistant_smtp.php
 php private/tests/test_auth_otp.php
@@ -94,6 +96,7 @@ php private/tests/test_traque.php
 php private/tests/test_traque_rest.php
 php private/tests/test_traque_roles.php
 php private/tests/test_users.php
+php private/tests/test_user_export.php
 php private/tests/test_user_e2e_key.php
 php private/tests/test_user_timezone.php
 ```
@@ -109,7 +112,7 @@ Tests execute real HTTP requests via cURL against a running server. Each test fi
 ### Database initialization
 
 ```bash
-mysql -u root -p < docs/v-2-26-1/build_DB-v-2.26.1.sql
+mysql -u root -p < docs/v-2-27-0/build_DB-v-2.27.0.sql
 ```
 
 ## Architecture

@@ -6,6 +6,7 @@ use AuthGroups\Routing\BaseRouteHandler;
 use AuthGroups\Controllers\UserController;
 use AuthGroups\Controllers\UserSessionController;
 use AuthGroups\Controllers\UserE2eKeyController;
+use AuthGroups\Controllers\AppLinkController;
 use AuthGroups\Utils\Response;
 
 class UserRouteHandler extends BaseRouteHandler
@@ -118,6 +119,25 @@ class UserRouteHandler extends BaseRouteHandler
             // DELETE /users/me/e2e-key?app_id=xxx
             ($action === 'me' && isset($segments[2]) && $segments[2] === 'e2e-key' && $method === 'DELETE') =>
                 $this->getE2eKeyController()->delete((int) $user['user_id']),
+
+            // GET /users/me/apps — liens compte ↔ application (#557)
+            // (avant les branches /users/me, même raison que e2e-key)
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps' && !isset($segments[3]) && $method === 'GET') =>
+                (new AppLinkController())->list((int) $user['user_id']),
+
+            // DELETE /users/me/apps/{app_id} — délier une application (#557)
+            // DOIT rester avant « DELETE /users/me » (qui ne regarde pas segments[2]
+            // et supprimerait le compte entier).
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps' && isset($segments[3]) && !isset($segments[4]) && $method === 'DELETE') =>
+                (new AppLinkController())->unlink((int) $user['user_id'], (string) $segments[3]),
+
+            // GET /users/me/export — export des données du compte (#557 P6)
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'export' && !isset($segments[3]) && $method === 'GET') =>
+                (new AppLinkController())->export((int) $user['user_id']),
+
+            // Toute autre route /users/me/apps/... → 404, jamais la suppression du compte
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps') =>
+                Response::error('Route utilisateur non trouvée', null, 404),
 
             // GET /users/me
             // (sans segment suivant : /users/me/notification-preferences était capturé ici)

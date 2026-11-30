@@ -24,15 +24,17 @@
             "access": "string (private|public|share) — optionnel",
             "category": "string — une ou plusieurs catégories séparées par virgule ; OR par défaut",
             "category_match": "string (any|all) — défaut 'any' ; 'all' active le mode AND",
+            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand) — optionnel ; items de cette application seulement ; l'en-tête X-App-Id ne filtre pas",
             "limit": "integer — défaut 50, max 200",
             "offset": "integer — défaut 0"
           },
           "response": {
-            "items": "array — liste d'items (categories et json_item décodés)",
+            "items": "array — liste d'items (categories et json_item décodés, app_id string|null)",
             "count": "integer — nombre d'items retournés"
           },
           "errors": {
-            "401": "JWT absent ou invalide"
+            "401": "JWT absent ou invalide",
+            "422": "app_id inconnu"
           }
         },
         {
@@ -43,14 +45,15 @@
           "body": {
             "access": "string (private|public|share) — défaut 'private'",
             "categories": "array de strings — optionnel",
-            "json_item": "any — blob JSON arbitraire, optionnel"
+            "json_item": "any — blob JSON arbitraire, optionnel",
+            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand) — optionnel ; sinon en-tête X-App-Id ; absent → null ; non modifiable ensuite"
           },
           "response": {
             "item": "object — item créé complet"
           },
           "errors": {
             "401": "JWT absent",
-            "422": "access invalide"
+            "422": "access invalide ou app_id inconnu"
           }
         },
         {
@@ -89,7 +92,8 @@
           "auth_required": true,
           "query": {
             "limit": "integer — défaut 50",
-            "offset": "integer — défaut 0"
+            "offset": "integer — défaut 0",
+            "app_id": "string — optionnel, comme GET /items (inconnu → 422)"
           },
           "response": {
             "items": "array",
@@ -120,7 +124,8 @@
           "auth_required": true,
           "body": {
             "categories": "array de strings — optionnel",
-            "json_item": "any — optionnel"
+            "json_item": "any — optionnel",
+            "app_id": "ignoré — non modifiable"
           },
           "response": {
             "item": "object — item mis à jour"

@@ -9,6 +9,38 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.27.0] — 2026-11-29
+
+### Ajouté
+
+- Lien compte ↔ application (directive #557 de XMGame, plan #560-#568, phases P1-P2) : un même compte sert plusieurs applications ; l'API enregistre maintenant lesquelles.
+  - `POST /auth/verify-code`, `POST /auth/login` et la restauration par OTP acceptent un `app_id` facultatif (champ du corps, sinon en-tête `X-App-Id`). À la connexion réussie, le lien `user_id + app_id` est créé ou réactivé dans `user_app_setup` et `last_seen_at` est mis à jour. Un `app_id` inconnu est ignoré et journalisé : la connexion n'échoue jamais pour ça.
+  - Liste officielle des `app_id` : `AuthGroups\Services\AppRegistry` (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`).
+  - `GET /users/me/apps` : applications liées au compte, `{ apps: [ { app_id, linked_at, last_seen_at } ] }`.
+  - CORS : `X-App-Id` est toujours ajouté à `ALLOWED_HEADERS`, quel que soit le `.env`.
+  - Migration `docs/v-2-27-0/20261129_app_links.sql` : `user_app_setup.last_seen_at`, `items.app_id` (+ index `idx_items_owner_app`). Appliquée sur dev.
+  - Tests : `test_app_links.php` (28).
+- Items rattachés à une application (#557, phase P3) : colonne `items.app_id`.
+  - `POST /items` accepte `app_id` (champ, sinon en-tête `X-App-Id`) ; absent → `null` ; inconnu → `422`. Non modifiable ensuite (`PUT /items/{id}` l'ignore). Exposé dans chaque item.
+  - Filtre `?app_id=` sur `GET /items` et `GET /items/categories/{name}` (inconnu → `422`). Paramètre explicite seulement : l'en-tête `X-App-Id` ne filtre jamais une liste. Sans filtre, comportement inchangé.
+  - Docs : `docs/docs-api/items/GUIDE.md` et `API_ITEMS_ENDPOINTS.json`. Tests : section 11b de `test_items.php` (17).
+- Délier une application (#557, phase P4) : `DELETE /users/me/apps/{app_id}`.
+  - Supprime physiquement et tout de suite le lien et les données de cette application : items `app_id`, réglages `user_app_setup`, pseudonyme `app_user_settings`, appareils `android_devices` / `web_devices`, abonnements `push_subscriptions`. Fonctionne aussi pour des données sans lien (comptes antérieurs au lien).
+  - Ne supprime jamais le compte (décision B) : au dernier lien, la réponse porte `last_link: true, account_deleted: false` et le client propose `DELETE /users/me` (inchangé, 30 jours de grâce). Écart avec la demande initiale de #557, annoncé à XMGame (directive #569).
+  - Conservés : calendriers, projets, contacts, groupes et clés e2e, qui ne partent qu'avec le compte.
+  - Réponse : `{ unlinked, items_deleted, deleted: {…par table}, last_link, account_deleted }` ; `404` si rien n'est lié ni rattaché, `422` si `app_id` inconnu.
+  - Routage : la route passe avant `DELETE /users/me`, et toute autre route `/users/me/apps/…` répond `404` (avant, `DELETE /users/me/apps/x` supprimait le compte entier).
+  - Docs : `core/API_ENDPOINTS.json` (`GET /users/me/apps`, délier, `app_id` sur login/verify-code), index `entrypoints.md`. Tests : `test_app_links.php` sections 12-16, sur un compte jetable (60 au total).
+- Rattrapage des liens des comptes existants (#557, phase P5) : script CLI `src/cron/backfill_app_links.php` (`AuthGroups\Services\AppLinkBackfillService`), exécution unique.
+  - Déduit les applications de chaque compte actif à partir des données (tables portant `app_id`, items catégorie `progression` → `xmgame`, calendriers / projets / modules accordés → `cmemweb`, tables `jsq_*` → `jesaisquand`) et d'un fichier de liens explicites (`--links=…`, ids seulement, hors dépôt).
+  - Dry-run par défaut ; `--apply` crée les liens manquants (`last_seen_at` NULL) et renseigne `items.app_id` des items `progression`. Les items catalogue (`app`) restent NULL. Idempotent, jamais de suppression, un lien supprimé par l'usager n'est pas réactivé, `app_id` hors `AppRegistry` signalés et ignorés. Options `--user=`, `--json`.
+  - Tests : `test_app_links_backfill.php` (26).
+- Export des données du compte (Loi 25, droit d'accès ; #557, phase P6) : `GET /users/me/export`.
+  - JSON `{ export_version, generated_at, app_id, profile, sections }`. Complet par défaut : liens, réglages, items, appareils, abonnements push, modules accordés, calendriers (événements, tâches, journaux), projets, contacts / CRM, liens, groupes, fichiers (métadonnées), tags, quiz, jsq, booking, usage IA.
+  - `?app_id=` limite au périmètre de l'application (le même que le délier) ; inconnu → `422`. `?download=1` ajoute `Content-Disposition: attachment; filename="export-….json"`.
+  - Jamais exportés : mot de passe, jetons, clés et endpoint push, blobs e2e (métadonnées seulement), chemins de fichiers serveur. Profil par liste blanche de colonnes ; ailleurs, colonnes au nom de secret retirées.
+  - Pas de limite de débit dédiée. Docs : `core/API_ENDPOINTS.json`, `entrypoints.md`. Tests : `test_user_export.php` (46).
+
 ### Sécurité
 
 - Dépendances : `paragonie/sodium_compat` 2.5.0 → 2.6.0 (validation incorrecte des clés publiques Ed25519, PKSA-32g2-byr9-drtw) et `symfony/http-client` 7.4.14 → 7.4.23 (CVE-2026-121971 `ScopingHttpClient` qui envoie les identifiants vers d'autres origines ; CVE-2026-123119 DNS rebinding `NoPrivateNetworkHttpClient`), avec `symfony/*-contracts` 3.8.1 et polyfills 1.43.0. `composer audit` : aucune vulnérabilité.
@@ -18,7 +50,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 - Tri de risque avant bcrypt et avant envoi de courriel (task #540, plan login-bot-defense phase 2) : nouveau `AuthGroups\Services\RiskService` appelé par `POST /auth/login`, `/auth/send-code`, `/auth/restore-account`, `/users/request-password-reset` et `/users/resend-verification-email`. Compteurs sur `login_attempts` : par courriel **toutes IP confondues** (fenêtre `RISK_WINDOW_MINUTES`, défaut 15) et global par endpoint (1 min). Verdict `allow` / `challenge` (≥ `RISK_EMAIL_CHALLENGE`, défaut 10, ou ≥ `RISK_GLOBAL_PER_MIN`, défaut 100) / `drop` (≥ `RISK_EMAIL_DROP`, défaut 50). `drop` → `429 RATE_LIMIT_EXCEEDED` sans `password_verify` ni courriel. Un appareil connu (`device_id` d'un device token actif du compte) passe toujours : un attaquant ne peut pas verrouiller le vrai usager. Mode `RISK_MODE=observe` par défaut : `challenge` est journalisé mais laissé passer tant que le CAPTCHA (phase 3) n'existe pas ; `enforce` répondra `429 CHALLENGE_REQUIRED`. `RISK_ENABLED=false` (ou `ENABLE_RATE_LIMITING=false`) désactive le tri.
 - IP client : `X-Forwarded-For` n'est plus pris pour argent comptant. `RateLimitService::getClientIp()` (et les copies de `JwtAuthMiddleware` et `JwtService`, maintenant déléguées) renvoie `REMOTE_ADDR`, sauf si la connexion vient d'un proxy listé dans `TRUSTED_PROXIES` (vide par défaut). Avant, n'importe quel client pouvait forger l'en-tête à chaque requête et contourner toutes les limites par IP (login, send-code, booking).
-- `login_attempts` conservé `max(RATE_LIMIT_AUTH_WINDOW_MINUTES, RISK_WINDOW_MINUTES)` minutes (`RateLimitService::retentionMinutes()`), pour que le cron de nettoyage n'efface pas les compteurs du tri. Migration en attente `docs/20261128_login_risk_indexes.sql` (index `(email, endpoint, created_at)` et `(endpoint, created_at)`). Tests : `test_auth_risk.php` (50).
+- `login_attempts` conservé `max(RATE_LIMIT_AUTH_WINDOW_MINUTES, RISK_WINDOW_MINUTES)` minutes (`RateLimitService::retentionMinutes()`), pour que le cron de nettoyage n'efface pas les compteurs du tri. Migration `docs/v-2-27-0/20261128_login_risk_indexes.sql` (index `(email, endpoint, created_at)` et `(endpoint, created_at)`). Tests : `test_auth_risk.php` (50).
 
 - Inscription anti-bot (task #550, plan login-bot-defense phase 5, suite) : nouveau `AuthGroups\Services\SignupGuardService`.
   - Filtre : domaine jetable (liste locale `src/auth_groups/data/disposable_domains.txt`, 45 domaines, sous-domaines compris) ou partie locale triviale (1 caractère, `test`, `asdf`, `qwerty`…). `POST /users/register` → `422 EMAIL_NOT_ACCEPTED` ; `POST /auth/send-code` vers un courriel inconnu → réponse générique 200 sans code.
