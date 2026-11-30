@@ -21,6 +21,7 @@ php private/tests/test_access_approval.php
 php private/tests/test_account_deletion.php
 php private/tests/test_ai_summarize.php
 php private/tests/test_ai_budget.php
+php private/tests/test_app_links.php
 php private/tests/test_assistant.php
 php private/tests/test_assistant_smtp.php
 php private/tests/test_auth_otp.php

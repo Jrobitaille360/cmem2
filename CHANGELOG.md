@@ -9,6 +9,16 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Lien compte ↔ application (directive #557 de XMGame, plan #560-#568, phases P1-P2) : un même compte sert plusieurs applications ; l'API enregistre maintenant lesquelles.
+  - `POST /auth/verify-code`, `POST /auth/login` et la restauration par OTP acceptent un `app_id` facultatif (champ du corps, sinon en-tête `X-App-Id`). À la connexion réussie, le lien `user_id + app_id` est créé ou réactivé dans `user_app_setup` et `last_seen_at` est mis à jour. Un `app_id` inconnu est ignoré et journalisé : la connexion n'échoue jamais pour ça.
+  - Liste officielle des `app_id` : `AuthGroups\Services\AppRegistry` (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`).
+  - `GET /users/me/apps` : applications liées au compte, `{ apps: [ { app_id, linked_at, last_seen_at } ] }`.
+  - CORS : `X-App-Id` est toujours ajouté à `ALLOWED_HEADERS`, quel que soit le `.env`.
+  - Migration en attente `docs/20261129_app_links.sql` : `user_app_setup.last_seen_at`, `items.app_id` (+ index `idx_items_owner_app`). Appliquée sur dev.
+  - Tests : `test_app_links.php` (28).
+
 ### Sécurité
 
 - Dépendances : `paragonie/sodium_compat` 2.5.0 → 2.6.0 (validation incorrecte des clés publiques Ed25519, PKSA-32g2-byr9-drtw) et `symfony/http-client` 7.4.14 → 7.4.23 (CVE-2026-121971 `ScopingHttpClient` qui envoie les identifiants vers d'autres origines ; CVE-2026-123119 DNS rebinding `NoPrivateNetworkHttpClient`), avec `symfony/*-contracts` 3.8.1 et polyfills 1.43.0. `composer audit` : aucune vulnérabilité.

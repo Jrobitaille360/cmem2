@@ -13,6 +13,7 @@ use AuthGroups\Services\DeviceTokenService;
 use AuthGroups\Services\EmailService;
 use AuthGroups\Services\LogService;
 use AuthGroups\Services\UserSessionService;
+use AuthGroups\Services\AppLinkService;
 use AuthGroups\Utils\Response;
 use AuthGroups\Utils\Validator;
 use AuthGroups\Middleware\LoggingMiddleware;
@@ -807,6 +808,9 @@ class AuthController
 
         // Enregistrer la session (traçabilité)
         UserSessionService::createSession((int) $userData['id']);
+
+        // Lien compte ↔ application (#557) : app_id facultatif (champ ou en-tête X-App-Id)
+        AppLinkService::touchFromRequest((int) $userData['id'], $input);
 
         // Device token optionnel (si le client fournit un device_id)
         $deviceToken = null;
