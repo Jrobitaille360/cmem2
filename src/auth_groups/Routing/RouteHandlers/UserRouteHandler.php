@@ -131,6 +131,10 @@ class UserRouteHandler extends BaseRouteHandler
             ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps' && isset($segments[3]) && !isset($segments[4]) && $method === 'DELETE') =>
                 (new AppLinkController())->unlink((int) $user['user_id'], (string) $segments[3]),
 
+            // GET /users/me/export — export des données du compte (#557 P6)
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'export' && !isset($segments[3]) && $method === 'GET') =>
+                (new AppLinkController())->export((int) $user['user_id']),
+
             // Toute autre route /users/me/apps/... → 404, jamais la suppression du compte
             ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps') =>
                 Response::error('Route utilisateur non trouvée', null, 404),

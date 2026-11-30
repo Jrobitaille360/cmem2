@@ -33,6 +33,11 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - Déduit les applications de chaque compte actif à partir des données (tables portant `app_id`, items catégorie `progression` → `xmgame`, calendriers / projets / modules accordés → `cmemweb`, tables `jsq_*` → `jesaisquand`) et d'un fichier de liens explicites (`--links=…`, ids seulement, hors dépôt).
   - Dry-run par défaut ; `--apply` crée les liens manquants (`last_seen_at` NULL) et renseigne `items.app_id` des items `progression`. Les items catalogue (`app`) restent NULL. Idempotent, jamais de suppression, un lien supprimé par l'usager n'est pas réactivé, `app_id` hors `AppRegistry` signalés et ignorés. Options `--user=`, `--json`.
   - Tests : `test_app_links_backfill.php` (26).
+- Export des données du compte (Loi 25, droit d'accès ; #557, phase P6) : `GET /users/me/export`.
+  - JSON `{ export_version, generated_at, app_id, profile, sections }`. Complet par défaut : liens, réglages, items, appareils, abonnements push, modules accordés, calendriers (événements, tâches, journaux), projets, contacts / CRM, liens, groupes, fichiers (métadonnées), tags, quiz, jsq, booking, usage IA.
+  - `?app_id=` limite au périmètre de l'application (le même que le délier) ; inconnu → `422`. `?download=1` ajoute `Content-Disposition: attachment; filename="export-….json"`.
+  - Jamais exportés : mot de passe, jetons, clés et endpoint push, blobs e2e (métadonnées seulement), chemins de fichiers serveur. Profil par liste blanche de colonnes ; ailleurs, colonnes au nom de secret retirées.
+  - Pas de limite de débit dédiée. Docs : `core/API_ENDPOINTS.json`, `entrypoints.md`. Tests : `test_user_export.php` (46).
 
 ### Sécurité
 

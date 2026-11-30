@@ -5,6 +5,7 @@ namespace AuthGroups\Controllers;
 use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Services\AppLinkService;
 use AuthGroups\Services\AppRegistry;
+use AuthGroups\Services\UserExportService;
 use AuthGroups\Services\LogService;
 use AuthGroups\Utils\Response;
 
@@ -13,6 +14,7 @@ use AuthGroups\Utils\Response;
  *
  *   GET    /users/me/apps          → list()
  *   DELETE /users/me/apps/{app_id} → unlink()
+ *   GET    /users/me/export        → export()
  */
 class AppLinkController
 {
@@ -42,6 +44,37 @@ class AppLinkController
         Response::success($result['last_link']
             ? 'Application déliée — plus aucune application liée ; la suppression du compte se fait par DELETE /users/me'
             : 'Application déliée', $result);
+    }
+
+    /** GET /users/me/export[?app_id=…][&download=1] — Loi 25, droit d'accès (#557 P6). */
+    public function export(int $userId): void
+    {
+        LoggingMiddleware::logEntry();
+        $p     = Response::getRequestParams();
+        $appId = null;
+        if (isset($p['app_id']) && is_string($p['app_id']) && trim($p['app_id']) !== '') {
+            $appId = strtolower(trim($p['app_id']));
+            if (!AppRegistry::isKnown($appId)) {
+                LoggingMiddleware::logExit(422);
+                Response::error('app_id inconnu', ['app_id' => $appId, 'allowed' => AppRegistry::APP_IDS], 422);
+                return;
+            }
+        }
+        try {
+            $export = UserExportService::build($userId, $appId);
+        } catch (\Throwable $e) {
+            LogService::error('Export des données du compte', ['user_id' => $userId, 'app_id' => $appId, 'error' => $e->getMessage()]);
+            LoggingMiddleware::logExit(500);
+            Response::error('Erreur lors de l\'export des données', null, 500);
+            return;
+        }
+        LogService::info('Export des données du compte', ['user_id' => $userId, 'app_id' => $appId]);
+        if (!empty($p['download']) && filter_var($p['download'], FILTER_VALIDATE_BOOLEAN)) {
+            $file = 'export-' . ($appId ?? 'compte') . '-' . date('Y-m-d') . '.json';
+            header('Content-Disposition: attachment; filename="' . $file . '"');
+        }
+        LoggingMiddleware::logExit(200);
+        Response::success('Export des données du compte', $export);
     }
 
     public function list(int $userId): void

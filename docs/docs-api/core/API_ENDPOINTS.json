@@ -758,6 +758,25 @@
         },
         {
           "method": "GET",
+          "path": "/users/me/export",
+          "description": "Export JSON des données du compte (Loi 25, droit d'accès). Complet par défaut ; ?app_id= limite au périmètre de cette application (le même que celui du délier).",
+          "params": {
+            "app_id": "string (optional) — cmemweb|puzzle|xmgame|jesaisquand",
+            "download": "bool (optional) — 1 : en-tête Content-Disposition: attachment; filename=\"export-{app_id|compte}-AAAA-MM-JJ.json\""
+          },
+          "response": "{ export_version: 1, generated_at, app_id|null, profile: { id, name, email, role, … }, sections: { apps, app_setups, app_user_settings, items, android_devices, web_devices, push_subscriptions, + export complet : e2e_keys, module_grants, calendars, calendar_events, calendar_todos, calendar_journals, projects, contacts, interactions, opportunites, links, notification_defaults, reminder_log, groups, group_memberships, files, tags, quizzes, jsq_paquets, jsq_cartes_journal, booking_pages, tenant_modules, ai_usage } }",
+          "notes": [
+            "Jamais exportés : mot de passe, jetons (appareils, sessions), clés et endpoint push, blobs e2e (seuls app_id, kdf, kdf_iterations et dates des clés e2e), chemins de fichiers serveur",
+            "Les lignes soft-deleted encore conservées sont incluses (deleted_at visible)",
+            "Pas de limite de débit dédiée : limite générale de l'API"
+          ],
+          "errors": {
+            "401": "JWT absent ou invalide",
+            "422": "app_id inconnu"
+          }
+        },
+        {
+          "method": "GET",
           "path": "/users/me/notification-preferences",
           "description": "Récupérer la préférence courriel du compte (fournie par le plugin ICS). Les rappels partent toujours à l'adresse du compte (notification_email retiré en v2.26.0, #497).",
           "response": "{ email_notifications_enabled: bool, account_email: string }",
