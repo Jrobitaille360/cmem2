@@ -29,6 +29,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - Réponse : `{ unlinked, items_deleted, deleted: {…par table}, last_link, account_deleted }` ; `404` si rien n'est lié ni rattaché, `422` si `app_id` inconnu.
   - Routage : la route passe avant `DELETE /users/me`, et toute autre route `/users/me/apps/…` répond `404` (avant, `DELETE /users/me/apps/x` supprimait le compte entier).
   - Docs : `core/API_ENDPOINTS.json` (`GET /users/me/apps`, délier, `app_id` sur login/verify-code), index `entrypoints.md`. Tests : `test_app_links.php` sections 12-16, sur un compte jetable (60 au total).
+- Rattrapage des liens des comptes existants (#557, phase P5) : script CLI `src/cron/backfill_app_links.php` (`AuthGroups\Services\AppLinkBackfillService`), exécution unique.
+  - Déduit les applications de chaque compte actif à partir des données (tables portant `app_id`, items catégorie `progression` → `xmgame`, calendriers / projets / modules accordés → `cmemweb`, tables `jsq_*` → `jesaisquand`) et d'un fichier de liens explicites (`--links=…`, ids seulement, hors dépôt).
+  - Dry-run par défaut ; `--apply` crée les liens manquants (`last_seen_at` NULL) et renseigne `items.app_id` des items `progression`. Les items catalogue (`app`) restent NULL. Idempotent, jamais de suppression, un lien supprimé par l'usager n'est pas réactivé, `app_id` hors `AppRegistry` signalés et ignorés. Options `--user=`, `--json`.
+  - Tests : `test_app_links_backfill.php` (26).
 
 ### Sécurité
 
