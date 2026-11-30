@@ -3,6 +3,7 @@
 namespace Items\Controllers;
 
 use AuthGroups\Middleware\LoggingMiddleware;
+use AuthGroups\Services\AppRegistry;
 use AuthGroups\Utils\Response;
 use Items\Models\Item;
 use Items\Services\ItemAccessService;
@@ -53,6 +54,10 @@ class ItemController
             $filters['categories'] = array_values(array_filter(array_map('trim', $raw)));
         }
 
+        if (!$this->applyAppIdFilter($p, $filters)) {
+            return;
+        }
+
         $items = $this->model->findAccessibleByUser((int) $user['user_id'], $filters);
         Response::success('Items récupérés', ['items' => $items, 'count' => count($items)]);
     }
@@ -83,8 +88,16 @@ class ItemController
             $jsonItem = is_string($p['json_item']) ? $p['json_item'] : json_encode($p['json_item']);
         }
 
+        // Application propriétaire (#557) : champ app_id, sinon en-tête X-App-Id ; absent → NULL
+        $appId = AppRegistry::fromRequest($p);
+        if ($appId !== null && !AppRegistry::isKnown($appId)) {
+            Response::error('app_id inconnu', ['app_id' => $appId, 'allowed' => AppRegistry::APP_IDS], 422);
+            return;
+        }
+
         $id = $this->model->createItem([
             'owner_user_id' => (int) $user['user_id'],
+            'app_id'        => $appId,
             'access'        => $access,
             'categories'    => $categoriesJson,
             'json_item'     => $jsonItem,
@@ -151,6 +164,10 @@ class ItemController
             'limit'          => (int) ($p['limit']  ?? 50),
             'offset'         => (int) ($p['offset'] ?? 0),
         ];
+
+        if (!$this->applyAppIdFilter($p, $filters)) {
+            return;
+        }
 
         $items = $this->model->findAccessibleByUser((int) $user['user_id'], $filters);
         Response::success('Items par catégorie', ['items' => $items, 'count' => count($items)]);
@@ -235,5 +252,23 @@ class ItemController
         }
         $this->model->softDeleteItem($id);
         Response::success('Item supprimé', null, 204);
+    }
+
+    /**
+     * Filtre ?app_id= (#557) : paramètre explicite seulement — l'en-tête X-App-Id ne
+     * filtre jamais une liste. Inconnu → 422 (réponse envoyée, renvoie false).
+     */
+    private function applyAppIdFilter(array $p, array &$filters): bool
+    {
+        if (!isset($p['app_id']) || !is_string($p['app_id']) || trim($p['app_id']) === '') {
+            return true;
+        }
+        $appId = strtolower(trim($p['app_id']));
+        if (!AppRegistry::isKnown($appId)) {
+            Response::error('app_id inconnu', ['app_id' => $appId, 'allowed' => AppRegistry::APP_IDS], 422);
+            return false;
+        }
+        $filters['app_id'] = $appId;
+        return true;
     }
 }

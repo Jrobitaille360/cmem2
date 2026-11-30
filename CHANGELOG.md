@@ -18,6 +18,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - CORS : `X-App-Id` est toujours ajouté à `ALLOWED_HEADERS`, quel que soit le `.env`.
   - Migration en attente `docs/20261129_app_links.sql` : `user_app_setup.last_seen_at`, `items.app_id` (+ index `idx_items_owner_app`). Appliquée sur dev.
   - Tests : `test_app_links.php` (28).
+- Items rattachés à une application (#557, phase P3) : colonne `items.app_id`.
+  - `POST /items` accepte `app_id` (champ, sinon en-tête `X-App-Id`) ; absent → `null` ; inconnu → `422`. Non modifiable ensuite (`PUT /items/{id}` l'ignore). Exposé dans chaque item.
+  - Filtre `?app_id=` sur `GET /items` et `GET /items/categories/{name}` (inconnu → `422`). Paramètre explicite seulement : l'en-tête `X-App-Id` ne filtre jamais une liste. Sans filtre, comportement inchangé.
+  - Docs : `docs/docs-api/items/GUIDE.md` et `API_ITEMS_ENDPOINTS.json`. Tests : section 11b de `test_items.php` (17).
 
 ### Sécurité
 

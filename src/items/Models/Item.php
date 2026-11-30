@@ -65,11 +65,12 @@ class Item extends BaseModel
     public function createItem(array $data): int
     {
         $stmt = $this->getDb()->prepare(
-            'INSERT INTO items (owner_user_id, access, categories, json_item, created_at, updated_at)
-             VALUES (?, ?, ?, ?, NOW(), NOW())'
+            'INSERT INTO items (owner_user_id, app_id, access, categories, json_item, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, NOW(), NOW())'
         );
         $stmt->execute([
             $data['owner_user_id'],
+            $data['app_id']      ?? null,
             $data['access'] ?? 'private',
             $data['categories'] ?? null,
             $data['json_item']   ?? null,
@@ -146,6 +147,12 @@ class Item extends BaseModel
         if ($filterAccess && in_array($filterAccess, ['private', 'public', 'share'], true)) {
             $where[]  = 'i.access = ?';
             $params[] = $filterAccess;
+        }
+
+        // Filtre application (#557)
+        if (!empty($filters['app_id'])) {
+            $where[]  = 'i.app_id = ?';
+            $params[] = $filters['app_id'];
         }
 
         // Filtre catégories

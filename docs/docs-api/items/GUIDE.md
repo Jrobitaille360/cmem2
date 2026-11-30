@@ -57,6 +57,7 @@ Obtenir un token → `POST /auth/login`.
 | - | - | - |
 | `id` | integer | Identifiant unique |
 | `owner_user_id` | integer | Propriétaire |
+| `app_id` | string \| null | Application propriétaire (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`) ; `null` = non rattaché. Fixé à la création, non modifiable |
 | `access` | string | `private` \| `public` \| `share` |
 | `categories` | array | Tableau de chaînes ex. `["alpha","beta"]` |
 | `json_item` | any | Contenu libre (objet, tableau, null…) |
@@ -98,6 +99,7 @@ Liste des items accessibles à l'utilisateur courant.
 | `access` | `private` \| `public` \| `share` | — | Filtre par mode d'accès |
 | `category` | `alpha` ou `alpha,beta,gamma` | — | OR par défaut — voir aussi `category_match` |
 | `category_match` | `any` \| `all` | `any` | `all` active le mode AND (item doit avoir toutes les valeurs) |
+| `app_id` | `cmemweb` \| `puzzle` \| `xmgame` \| `jesaisquand` | — | Items de cette application seulement. Paramètre explicite uniquement : l'en-tête `X-App-Id` ne filtre pas. Inconnu → `422` |
 | `limit` | entier | 50 | Maximum 200 |
 | `offset` | entier | 0 | Décalage pour la pagination |
 
@@ -111,6 +113,7 @@ Liste des items accessibles à l'utilisateur courant.
       {
         "id": 1,
         "owner_user_id": 42,
+        "app_id": null,
         "access": "share",
         "categories": ["alpha", "beta"],
         "json_item": { "titre": "Mon item" },
@@ -136,6 +139,7 @@ Créer un nouvel item (owner = utilisateur courant).
 | `access` | string | Non (défaut `private`) | `private` \| `public` \| `share` |
 | `categories` | array | Non | Tableau de chaînes |
 | `json_item` | any | Non | Contenu libre |
+| `app_id` | string | Non | Application propriétaire ; sinon en-tête `X-App-Id` ; absent → `null`. Le champ a priorité sur l'en-tête |
 
 **Réponse 201 :**
 
@@ -148,7 +152,7 @@ Créer un nouvel item (owner = utilisateur courant).
 
 **Erreurs :**
 
-- `422` — `access` invalide
+- `422` — `access` invalide ou `app_id` inconnu
 
 ---
 
@@ -171,7 +175,7 @@ Mettre à jour `categories` et/ou `json_item`.
 
 > L'`access` n'est **pas** modifiable via cet endpoint — utiliser `PUT /items/{id}/access`.
 
-**Body JSON :** un ou plusieurs de `categories`, `json_item`.
+**Body JSON :** un ou plusieurs de `categories`, `json_item`. Un `app_id` envoyé est ignoré (non modifiable).
 
 **Réponse 200 :** item mis à jour.
 
@@ -258,7 +262,7 @@ triées alphabétiquement.
 
 Retourne les items accessibles appartenant à la catégorie `name`.
 
-Supporte les mêmes paramètres `limit` et `offset` que `GET /items`.
+Supporte les mêmes paramètres `limit`, `offset` et `app_id` que `GET /items`.
 
 **Réponse 200 :**
 
