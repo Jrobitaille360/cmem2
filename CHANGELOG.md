@@ -9,6 +9,8 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.27.0] — 2026-11-29
+
 ### Ajouté
 
 - Lien compte ↔ application (directive #557 de XMGame, plan #560-#568, phases P1-P2) : un même compte sert plusieurs applications ; l'API enregistre maintenant lesquelles.
@@ -16,7 +18,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - Liste officielle des `app_id` : `AuthGroups\Services\AppRegistry` (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`).
   - `GET /users/me/apps` : applications liées au compte, `{ apps: [ { app_id, linked_at, last_seen_at } ] }`.
   - CORS : `X-App-Id` est toujours ajouté à `ALLOWED_HEADERS`, quel que soit le `.env`.
-  - Migration en attente `docs/20261129_app_links.sql` : `user_app_setup.last_seen_at`, `items.app_id` (+ index `idx_items_owner_app`). Appliquée sur dev.
+  - Migration `docs/v-2-27-0/20261129_app_links.sql` : `user_app_setup.last_seen_at`, `items.app_id` (+ index `idx_items_owner_app`). Appliquée sur dev.
   - Tests : `test_app_links.php` (28).
 - Items rattachés à une application (#557, phase P3) : colonne `items.app_id`.
   - `POST /items` accepte `app_id` (champ, sinon en-tête `X-App-Id`) ; absent → `null` ; inconnu → `422`. Non modifiable ensuite (`PUT /items/{id}` l'ignore). Exposé dans chaque item.
@@ -48,7 +50,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 - Tri de risque avant bcrypt et avant envoi de courriel (task #540, plan login-bot-defense phase 2) : nouveau `AuthGroups\Services\RiskService` appelé par `POST /auth/login`, `/auth/send-code`, `/auth/restore-account`, `/users/request-password-reset` et `/users/resend-verification-email`. Compteurs sur `login_attempts` : par courriel **toutes IP confondues** (fenêtre `RISK_WINDOW_MINUTES`, défaut 15) et global par endpoint (1 min). Verdict `allow` / `challenge` (≥ `RISK_EMAIL_CHALLENGE`, défaut 10, ou ≥ `RISK_GLOBAL_PER_MIN`, défaut 100) / `drop` (≥ `RISK_EMAIL_DROP`, défaut 50). `drop` → `429 RATE_LIMIT_EXCEEDED` sans `password_verify` ni courriel. Un appareil connu (`device_id` d'un device token actif du compte) passe toujours : un attaquant ne peut pas verrouiller le vrai usager. Mode `RISK_MODE=observe` par défaut : `challenge` est journalisé mais laissé passer tant que le CAPTCHA (phase 3) n'existe pas ; `enforce` répondra `429 CHALLENGE_REQUIRED`. `RISK_ENABLED=false` (ou `ENABLE_RATE_LIMITING=false`) désactive le tri.
 - IP client : `X-Forwarded-For` n'est plus pris pour argent comptant. `RateLimitService::getClientIp()` (et les copies de `JwtAuthMiddleware` et `JwtService`, maintenant déléguées) renvoie `REMOTE_ADDR`, sauf si la connexion vient d'un proxy listé dans `TRUSTED_PROXIES` (vide par défaut). Avant, n'importe quel client pouvait forger l'en-tête à chaque requête et contourner toutes les limites par IP (login, send-code, booking).
-- `login_attempts` conservé `max(RATE_LIMIT_AUTH_WINDOW_MINUTES, RISK_WINDOW_MINUTES)` minutes (`RateLimitService::retentionMinutes()`), pour que le cron de nettoyage n'efface pas les compteurs du tri. Migration en attente `docs/20261128_login_risk_indexes.sql` (index `(email, endpoint, created_at)` et `(endpoint, created_at)`). Tests : `test_auth_risk.php` (50).
+- `login_attempts` conservé `max(RATE_LIMIT_AUTH_WINDOW_MINUTES, RISK_WINDOW_MINUTES)` minutes (`RateLimitService::retentionMinutes()`), pour que le cron de nettoyage n'efface pas les compteurs du tri. Migration `docs/v-2-27-0/20261128_login_risk_indexes.sql` (index `(email, endpoint, created_at)` et `(endpoint, created_at)`). Tests : `test_auth_risk.php` (50).
 
 - Inscription anti-bot (task #550, plan login-bot-defense phase 5, suite) : nouveau `AuthGroups\Services\SignupGuardService`.
   - Filtre : domaine jetable (liste locale `src/auth_groups/data/disposable_domains.txt`, 45 domaines, sous-domaines compris) ou partie locale triviale (1 caractère, `test`, `asdf`, `qwerty`…). `POST /users/register` → `422 EMAIL_NOT_ACCEPTED` ; `POST /auth/send-code` vers un courriel inconnu → réponse générique 200 sans code.
