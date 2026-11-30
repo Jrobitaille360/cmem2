@@ -22,6 +22,13 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - `POST /items` accepte `app_id` (champ, sinon en-tête `X-App-Id`) ; absent → `null` ; inconnu → `422`. Non modifiable ensuite (`PUT /items/{id}` l'ignore). Exposé dans chaque item.
   - Filtre `?app_id=` sur `GET /items` et `GET /items/categories/{name}` (inconnu → `422`). Paramètre explicite seulement : l'en-tête `X-App-Id` ne filtre jamais une liste. Sans filtre, comportement inchangé.
   - Docs : `docs/docs-api/items/GUIDE.md` et `API_ITEMS_ENDPOINTS.json`. Tests : section 11b de `test_items.php` (17).
+- Délier une application (#557, phase P4) : `DELETE /users/me/apps/{app_id}`.
+  - Supprime physiquement et tout de suite le lien et les données de cette application : items `app_id`, réglages `user_app_setup`, pseudonyme `app_user_settings`, appareils `android_devices` / `web_devices`, abonnements `push_subscriptions`. Fonctionne aussi pour des données sans lien (comptes antérieurs au lien).
+  - Ne supprime jamais le compte (décision B) : au dernier lien, la réponse porte `last_link: true, account_deleted: false` et le client propose `DELETE /users/me` (inchangé, 30 jours de grâce). Écart avec la demande initiale de #557, annoncé à XMGame (directive #569).
+  - Conservés : calendriers, projets, contacts, groupes et clés e2e, qui ne partent qu'avec le compte.
+  - Réponse : `{ unlinked, items_deleted, deleted: {…par table}, last_link, account_deleted }` ; `404` si rien n'est lié ni rattaché, `422` si `app_id` inconnu.
+  - Routage : la route passe avant `DELETE /users/me`, et toute autre route `/users/me/apps/…` répond `404` (avant, `DELETE /users/me/apps/x` supprimait le compte entier).
+  - Docs : `core/API_ENDPOINTS.json` (`GET /users/me/apps`, délier, `app_id` sur login/verify-code), index `entrypoints.md`. Tests : `test_app_links.php` sections 12-16, sur un compte jetable (60 au total).
 
 ### Sécurité
 

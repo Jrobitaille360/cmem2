@@ -125,6 +125,16 @@ class UserRouteHandler extends BaseRouteHandler
             ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps' && !isset($segments[3]) && $method === 'GET') =>
                 (new AppLinkController())->list((int) $user['user_id']),
 
+            // DELETE /users/me/apps/{app_id} — délier une application (#557)
+            // DOIT rester avant « DELETE /users/me » (qui ne regarde pas segments[2]
+            // et supprimerait le compte entier).
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps' && isset($segments[3]) && !isset($segments[4]) && $method === 'DELETE') =>
+                (new AppLinkController())->unlink((int) $user['user_id'], (string) $segments[3]),
+
+            // Toute autre route /users/me/apps/... → 404, jamais la suppression du compte
+            ($action === 'me' && isset($segments[2]) && $segments[2] === 'apps') =>
+                Response::error('Route utilisateur non trouvée', null, 404),
+
             // GET /users/me
             // (sans segment suivant : /users/me/notification-preferences était capturé ici)
             ($action === 'me' && !isset($segments[2]) && $method === 'GET') =>
