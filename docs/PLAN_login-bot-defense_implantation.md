@@ -197,11 +197,9 @@ Phase 3 terminée (#541). Test de bout en bout en prod (défi armé sur un compt
 | Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-12-01 | 2026-12-01 | `captcha_token` sur register, contrat `CHALLENGE_REQUIRED` |
 | Non-régression : suite complète (cible dev-cmem) | 2026-12-01 | 2026-12-01 | 3788/3788, 0 échec |
 | Directive jdb #586 | 2026-12-01 | 2026-12-01 | Créée (`CHALLENGE_REQUIRED` sur le formulaire d'inscription) |
+| Release v2.29.0 (PR #45, GitHub Release Latest), déploiement prod | 2026-12-01 14:11 | 2026-12-01 14:11 | `/health` 2.29.0, aucune erreur ; seuils par défaut 3 / 30 (`SIGNUP_CHALLENGE_*` absents de `.env.prod`), `RISK_MODE=enforce` |
 
-### Reste à faire (phase 5)
+### Suites
 
-- Prod : déployer avec la prochaine release (aucune migration ; `SIGNUP_CHALLENGE_*` absents de `.env.prod` → défauts 3 et 30).
 - Suivre la directive jdb #586 ; kestyon appelle aussi register (couvert par la directive #579).
-| Release v2.29.0 (PR #45, GitHub Release Latest), déploiement prod | 2026-12-01 14:11 | 2026-12-01 14:11 | `/health` 2.29.0, aucune erreur ; seuils par défaut 3 / 30, `RISK_MODE=enforce` |
-
 - Fin de la phase 5 : 2026-12-01 (#550 close). Plan #538 : seule la phase 4 (Cloudflare, optionnelle, #542) reste ouverte.
