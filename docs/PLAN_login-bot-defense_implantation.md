@@ -153,8 +153,19 @@ Reste (phase 5) : défi CAPTCHA sur register et send-code (phase 3) ; avant la p
 | Script `private/utilitaires/arm_challenge.php` (comptes `challenge-send@test.local`, `challenge-restore@test.local`) | 2026-11-30 | 2026-11-30 | Vérifié par HTTP : 429 sans jeton, 200 avec jeton factice, appareil connu non défié |
 | Non-régression : suite complète (cible dev-cmem) | 2026-11-30 | 2026-11-30 | 3756/3756, 0 échec |
 
-### Reste à faire
+### Mise en production
 
-- Retour de cmem_web (#572), puis en prod (confirmation requise) : créer le widget Turnstile (compte Cloudflare), poser `TURNSTILE_SECRET` / `TURNSTILE_SITE_KEY` dans `private/utilitaires/.env.prod`, passer `RISK_MODE=enforce`.
-- Clients Flutter (puzzle, kestyon, jesaisquand, XMGame) : en `enforce`, un client qui ne gère pas `CHALLENGE_REQUIRED` voit un 429 générique seulement sous attaque ; à évaluer avant la bascule prod.
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Retour cmem_web #577 : v1.27.0 en prod, widget Turnstile sur send-code et restore-account | 2026-11-30 | 2026-11-30 | Feu vert client |
+| Directives #578 à #581 vers puzzle, kestyon, jesaisquand, XMGame | 2026-11-30 | 2026-11-30 | Créées (minimum : message clair sur `CHALLENGE_REQUIRED`, `device_id`) |
+| Release v2.28.0 (PR #44, tag, GitHub Release Latest) | 2026-11-30 | 2026-11-30 | Fusionnée `c3e9a37` |
+| Déploiement prod en `observe` | 2026-11-30 22:27 | 2026-11-30 22:27 | `/health` 2.28.0, aucune erreur |
+| Bascule prod `RISK_MODE=enforce` (widget : hostname `journauxdebord.com`, mode Managed) | 2026-11-30 22:31 | 2026-11-30 22:31 | `/health` OK, `.env` serveur vérifié, aucune erreur |
+
+Phase 3 terminée (#541). Test de bout en bout en prod (défi armé sur un compte réel, widget sur cmem-web) proposé, en attente du choix d'un compte.
+
+### Reste à faire (après phase 3)
+
+- Clients Flutter (puzzle, kestyon, jesaisquand, XMGame) : suivre les directives #578 à #581 ; d'ici là, un usager défié y voit un 429 générique (rare hors attaque).
 - Phase 5 : défi CAPTCHA sur `/users/register` (les limites d'inscription y restent un refus 429 franc).
