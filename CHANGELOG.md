@@ -9,12 +9,14 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.28.0] — 2026-11-30
+
 ### Ajouté
 
 - Défi CAPTCHA Cloudflare Turnstile (plan login-bot-defense, phase 3, task #541) : en mode `RISK_MODE=enforce`, une requête au-delà du seuil de défi sur `/auth/login`, `/auth/send-code`, `/auth/restore-account`, `/users/request-password-reset` ou `/users/resend-verification-email` reçoit `429 CHALLENGE_REQUIRED` avec `errors.site_key` ; la même requête renvoyée avec un `captcha_token` valide passe.
   - `CaptchaService` vérifie le jeton par `siteverify`, seulement sur un verdict « challenge » : aucun appel réseau pour les requêtes ordinaires. Cloudflare injoignable ou secret absent : échec ouvert, la requête passe et un avertissement est journalisé. Un jeton valide ne lève jamais un `drop` (`RATE_LIMIT_EXCEEDED`).
   - Nouvelles variables : `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`, `CAPTCHA_SIMULATION` (développement seulement : jeton factice `XXXX.DUMMY.TOKEN.XXXX` accepté, aucun appel Cloudflare).
-  - dev-cmem2 passe en `RISK_MODE=enforce` avec simulation. La production reste en `observe` jusqu'à ce que cmem_web gère le défi.
+  - dev-cmem2 passe en `RISK_MODE=enforce` avec simulation. La production passe en `enforce` après le déploiement de cette version : cmem_web gère le défi depuis sa v1.27.0 (directives #572, #577). Directives #578 à #581 vers puzzle, kestyon, jesaisquand et XMGame pour gérer `CHALLENGE_REQUIRED` à leur tour.
   - Docs : `docs/docs-api/core/GUIDE.md` (§ Anti-brute-force) et `API_ENDPOINTS.json` (`captcha_token` sur les 5 endpoints). Tests : `test_captcha.php` (42) ; `test_auth_risk.php` tient compte du mode.
 - dev : `POST /auth/send-code` avec le code OTP fixe (`AUTH_TEST_CODE`) passe désormais par le tri de risque (seul le rate limit en reste exempté), pour que les clients puissent tester `CHALLENGE_REQUIRED` (directive cmem_web #573). Sans effet en production, où ce code fixe est inactif.
 
