@@ -1,6 +1,6 @@
 ﻿# cmem2 API
 
-![Version](https://img.shields.io/badge/version-2.28.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.29.0-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-purple.svg)
 ![Status](https://img.shields.io/badge/status-production%20ready-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-orange.svg)
@@ -488,4 +488,4 @@ MIT — voir [LICENSE](LICENSE). Dépendances tierces : [THIRD_PARTY_LICENSES.md
 
 ---
 
-**Version** : 2.28.0 · **Mis à jour** : 2026-11-30 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
+**Version** : 2.29.0 · **Mis à jour** : 2026-12-01 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
