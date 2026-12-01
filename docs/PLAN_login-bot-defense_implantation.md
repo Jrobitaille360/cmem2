@@ -142,6 +142,17 @@ Reste (phase 5) : défi CAPTCHA sur register et send-code (phase 3) ; avant la p
 | Non-régression : suite complète (cible dev-cmem, enforce + simulation) | 2026-11-30 | 2026-11-30 | 3751/3751, 0 échec |
 | Directive cmem_web #572 | 2026-11-30 | 2026-11-30 | Créée (widget Turnstile sur les 5 formulaires) |
 
+### Directive cmem_web #573 — comptes de test du défi
+
+- Constat : sur dev, `AUTH_TEST_CODE` faisait sauter le tri de risque de `send-code` en plus du rate limit : aucun client ne pouvait y voir `CHALLENGE_REQUIRED`.
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Tests en échec (section 8 de `test_captcha.php`) | 2026-11-30 | 2026-11-30 | 41/42 : send-code (code fixe) 200 au lieu de 429 |
+| Tri de risque sorti de la garde `!$useFixedCode` (`AuthController::sendCode`), déploiement dev | 2026-11-30 | 2026-11-30 | 42/42 ; `test_auth_risk`, `test_auth_otp`, `test_auth_deferred_signup`, `test_signup_guard`, `test_auth_otp_send_failure` verts |
+| Script `private/utilitaires/arm_challenge.php` (comptes `challenge-send@test.local`, `challenge-restore@test.local`) | 2026-11-30 | 2026-11-30 | Vérifié par HTTP : 429 sans jeton, 200 avec jeton factice, appareil connu non défié |
+| Non-régression : suite complète (cible dev-cmem) | 2026-11-30 | 2026-11-30 | 3756/3756, 0 échec |
+
 ### Reste à faire
 
 - Retour de cmem_web (#572), puis en prod (confirmation requise) : créer le widget Turnstile (compte Cloudflare), poser `TURNSTILE_SECRET` / `TURNSTILE_SITE_KEY` dans `private/utilitaires/.env.prod`, passer `RISK_MODE=enforce`.

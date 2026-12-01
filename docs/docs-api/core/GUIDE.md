@@ -69,7 +69,7 @@ Tri de risque (depuis 2026-11-28) sur `/auth/login`, `/auth/send-code`, `/auth/r
 - le client affiche alors le widget Turnstile avec cette clé, puis renvoie **la même requête** avec le champ `captcha_token` (jeton produit par le widget, à usage unique) ; un jeton absent ou invalide redonne `CHALLENGE_REQUIRED` ;
 - un jeton valide ne lève jamais `RATE_LIMIT_EXCEEDED` ; si Cloudflare est injoignable, le serveur laisse passer la requête (échec ouvert) ;
 - en mode `observe` (défaut en production tant que les clients ne gèrent pas le défi), `CHALLENGE_REQUIRED` n'est pas émis ; un client qui ne le gère pas peut le traiter comme un 429 générique ;
-- dev-cmem2 (depuis 2026-11-30) : mode `enforce` avec simulation Turnstile ; le jeton factice `XXXX.DUMMY.TOKEN.XXXX`, produit par les clés de test Cloudflare (site key `1x00000000000000000000AA`), est accepté.
+- dev-cmem2 (depuis 2026-11-30) : mode `enforce` avec simulation Turnstile ; le jeton factice `XXXX.DUMMY.TOKEN.XXXX`, produit par les clés de test Cloudflare (site key `1x00000000000000000000AA`), est accepté. Le code OTP fixe de dev n'exempte pas `/auth/send-code` du défi (seulement du rate limit). Comptes de test armés à la demande par cmem2_API : `challenge-send@test.local` (send-code) et `challenge-restore@test.local` (restore-account, compte en délai de grâce) ; défi actif 15 min après armement.
 
 L'IP client est `REMOTE_ADDR` : `X-Forwarded-For` n'est honoré que derrière un proxy de confiance (`TRUSTED_PROXIES`).
 

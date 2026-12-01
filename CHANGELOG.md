@@ -15,7 +15,8 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
   - `CaptchaService` vérifie le jeton par `siteverify`, seulement sur un verdict « challenge » : aucun appel réseau pour les requêtes ordinaires. Cloudflare injoignable ou secret absent : échec ouvert, la requête passe et un avertissement est journalisé. Un jeton valide ne lève jamais un `drop` (`RATE_LIMIT_EXCEEDED`).
   - Nouvelles variables : `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`, `CAPTCHA_SIMULATION` (développement seulement : jeton factice `XXXX.DUMMY.TOKEN.XXXX` accepté, aucun appel Cloudflare).
   - dev-cmem2 passe en `RISK_MODE=enforce` avec simulation. La production reste en `observe` jusqu'à ce que cmem_web gère le défi.
-  - Docs : `docs/docs-api/core/GUIDE.md` (§ Anti-brute-force) et `API_ENDPOINTS.json` (`captcha_token` sur les 5 endpoints). Tests : `test_captcha.php` (37) ; `test_auth_risk.php` tient compte du mode.
+  - Docs : `docs/docs-api/core/GUIDE.md` (§ Anti-brute-force) et `API_ENDPOINTS.json` (`captcha_token` sur les 5 endpoints). Tests : `test_captcha.php` (42) ; `test_auth_risk.php` tient compte du mode.
+- dev : `POST /auth/send-code` avec le code OTP fixe (`AUTH_TEST_CODE`) passe désormais par le tri de risque (seul le rate limit en reste exempté), pour que les clients puissent tester `CHALLENGE_REQUIRED` (directive cmem_web #573). Sans effet en production, où ce code fixe est inactif.
 
 ## [2.27.0] — 2026-11-29
 

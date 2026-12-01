@@ -172,11 +172,14 @@ class AuthController
 
         if (!$useFixedCode) {
             RateLimitService::record($email, 'send-code');
+        }
 
-            // Tri de risque (toutes IP, global) avant tout envoi de courriel
-            if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
-                return;
-            }
+        // Tri de risque (toutes IP, global) avant tout envoi de courriel. Appliqué aussi
+        // au code fixe de dev (seul le rate limit en est exempté) pour que les clients
+        // puissent y tester CHALLENGE_REQUIRED (directive cmem_web #573) ; ce chemin
+        // n'enregistrant aucune tentative, il n'est défié que sur tentatives insérées.
+        if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
+            return;
         }
 
         $userModel = new User();
