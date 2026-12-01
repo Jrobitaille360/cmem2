@@ -3,7 +3,7 @@
 <!-- markdownlint-disable MD013 -->
 
 - Plan : [PLAN_login-bot-defense.md](PLAN_login-bot-defense.md)
-- Tâches cmem : #538 (plan), #539 (phase 1)
+- Tâches cmem : #538 (plan), #539 (phase 1), #540 (phase 2), #541 (phase 3), #550 (phase 5)
 
 ## Phase 1 — Temps de réponse constant (bcrypt factice)
 
@@ -114,3 +114,36 @@ Critères d'acceptation :
 | Non-régression : suite complète (cible dev-cmem) | 2026-11-28 | 2026-11-28 | 3561/3561, 0 échec. Prod (lecture seule) : 0 compte pending non vérifié, la première purge n'effacera rien |
 
 Reste (phase 5) : défi CAPTCHA sur register et send-code (phase 3) ; avant la prod, compter les comptes que la première purge effacera.
+
+## Phase 3 — CAPTCHA Turnstile côté serveur
+
+- Début : 2026-11-30 ; tâche cmem #541.
+- Choix : siteverify appelé seulement sur un verdict « challenge » appliqué (enforce) ; échec ouvert (décision du 2026-11-28) aussi quand `TURNSTILE_SECRET` est absent ; un jeton valide ne lève jamais un `drop` ; `site_key` renvoyée dans la réponse `CHALLENGE_REQUIRED` (les clients n'ont pas à la configurer) ; simulation forcée à false hors `APP_ENV=development`, jeton factice = celui des clés de test Cloudflare (`XXXX.DUMMY.TOKEN.XXXX`) pour que cmem_web puisse tester avec le vrai widget.
+- dev-cmem2 : `RISK_MODE=enforce`, `CAPTCHA_SIMULATION=true`, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` (`private/utilitaires/.env.dev.online` et `.env` local). Prod : inchangée (`observe`).
+
+### Critères d'acceptation
+
+1. `CaptchaService::verify()` en simulation : jeton factice → valid, `SIMULATE.UNAVAILABLE` → unavailable, autre → invalid, vide → missing.
+2. `parseSiteverify()` : success → valid ; `invalid-input-response` / `timeout-or-duplicate` → invalid ; `internal-error`, HTTP ≠ 200, JSON illisible → unavailable ; secret absent → unavailable.
+3. `RiskService::resolveChallenge()` : valid / unavailable → allow ; invalid / missing → challenge.
+4. `drop` jamais levé par un jeton valide.
+5. `CAPTCHA_SIMULATION` forcé à false hors développement ; `.env.example` documente `TURNSTILE_*` et `CAPTCHA_SIMULATION`.
+6. HTTP : login / send-code au-delà du seuil challenge → 429 `CHALLENGE_REQUIRED` (+ `site_key`) sans jeton ou jeton invalide ; jeton valide ou Turnstile indisponible → réponse normale ; aucun OTP stocké sur un défi.
+7. Les 5 points d'appel transmettent `captcha_token`.
+
+### Étapes
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Tests en échec (`private/tests/test_captcha.php`) | 2026-11-30 | 2026-11-30 | 0/13 : classe, méthodes, constantes et transmission absentes |
+| Implémentation : `CaptchaService`, `RiskService::resolveChallenge()` + jeton dans `blockIfRisky()`, 5 points d'appel, `environment.php`, `.env.example`, `.env` dev | 2026-11-30 | 2026-11-30 | En processus 32/37 ; HTTP en attente du déploiement dev |
+| Déploiement dev (arbre de travail) | 2026-11-30 | 2026-11-30 | `test_captcha` 37/37 ; `test_auth_risk` 50/50 (assertion observe rendue dépendante du mode) |
+| Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-11-30 | 2026-11-30 | `captcha_token` sur les 5 endpoints, contrat `CHALLENGE_REQUIRED` + `site_key` |
+| Non-régression : suite complète (cible dev-cmem, enforce + simulation) | 2026-11-30 | 2026-11-30 | 3751/3751, 0 échec |
+| Directive cmem_web #572 | 2026-11-30 | 2026-11-30 | Créée (widget Turnstile sur les 5 formulaires) |
+
+### Reste à faire
+
+- Retour de cmem_web (#572), puis en prod (confirmation requise) : créer le widget Turnstile (compte Cloudflare), poser `TURNSTILE_SECRET` / `TURNSTILE_SITE_KEY` dans `private/utilitaires/.env.prod`, passer `RISK_MODE=enforce`.
+- Clients Flutter (puzzle, kestyon, jesaisquand, XMGame) : en `enforce`, un client qui ne gère pas `CHALLENGE_REQUIRED` voit un 429 générique seulement sous attaque ; à évaluer avant la bascule prod.
+- Phase 5 : défi CAPTCHA sur `/users/register` (les limites d'inscription y restent un refus 429 franc).

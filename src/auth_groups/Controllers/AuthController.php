@@ -70,7 +70,7 @@ class AuthController
 
         // Tri de risque avant tout bcrypt. Une requête bloquée compte comme un échec :
         // le blocage tient tant que l'attaque dure.
-        if (RiskService::blockIfRisky($email, 'login', $input['device_id'] ?? null)) {
+        if (RiskService::blockIfRisky($email, 'login', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
             RateLimitService::record($email, 'login');
             return;
         }
@@ -174,7 +174,7 @@ class AuthController
             RateLimitService::record($email, 'send-code');
 
             // Tri de risque (toutes IP, global) avant tout envoi de courriel
-            if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null)) {
+            if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
                 return;
             }
         }
@@ -398,7 +398,7 @@ class AuthController
         }
         RateLimitService::record($email, 'send-code');
 
-        if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null)) {
+        if (RiskService::blockIfRisky($email, 'send-code', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
             return;
         }
 

@@ -65,7 +65,11 @@ Tri de risque (depuis 2026-11-28) sur `/auth/login`, `/auth/send-code`, `/auth/r
 
 - trop de tentatives sur un même courriel **toutes IP confondues** (défaut 50 / 15 min) : `429 RATE_LIMIT_EXCEEDED`, même contrat que la limite par email+IP ;
 - un appareil connu (`device_id` envoyé dans le corps et associé au compte par un device token actif) n'est jamais bloqué par ce tri : envoyer `device_id` sur ces endpoints quand le client en a un ;
-- `429 CHALLENGE_REQUIRED` est prévu pour le CAPTCHA (phase 3) et n'est pas émis tant que le serveur est en mode `observe` (défaut). Les clients peuvent déjà le traiter comme un 429 générique.
+- au-delà du seuil de défi (défaut 10 / 15 min sur un même courriel toutes IP, ou trafic global anormal) et seulement en mode `enforce` : `429 CHALLENGE_REQUIRED` ; la réponse porte `errors.site_key` (clé publique Cloudflare Turnstile) ;
+- le client affiche alors le widget Turnstile avec cette clé, puis renvoie **la même requête** avec le champ `captcha_token` (jeton produit par le widget, à usage unique) ; un jeton absent ou invalide redonne `CHALLENGE_REQUIRED` ;
+- un jeton valide ne lève jamais `RATE_LIMIT_EXCEEDED` ; si Cloudflare est injoignable, le serveur laisse passer la requête (échec ouvert) ;
+- en mode `observe` (défaut en production tant que les clients ne gèrent pas le défi), `CHALLENGE_REQUIRED` n'est pas émis ; un client qui ne le gère pas peut le traiter comme un 429 générique ;
+- dev-cmem2 (depuis 2026-11-30) : mode `enforce` avec simulation Turnstile ; le jeton factice `XXXX.DUMMY.TOKEN.XXXX`, produit par les clés de test Cloudflare (site key `1x00000000000000000000AA`), est accepté.
 
 L'IP client est `REMOTE_ADDR` : `X-Forwarded-For` n'est honoré que derrière un proxy de confiance (`TRUSTED_PROXIES`).
 

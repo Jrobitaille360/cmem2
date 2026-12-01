@@ -268,6 +268,13 @@ define('RISK_EMAIL_CHALLENGE', (int)($_ENV['RISK_EMAIL_CHALLENGE'] ?? 10));
 define('RISK_EMAIL_DROP',      (int)($_ENV['RISK_EMAIL_DROP']      ?? 50));
 define('RISK_GLOBAL_PER_MIN',  (int)($_ENV['RISK_GLOBAL_PER_MIN']  ?? 100));
 
+// Défi CAPTCHA Cloudflare Turnstile (CaptchaService, login-bot-defense phase 3) :
+// vérifié seulement sur un verdict « challenge » en RISK_MODE=enforce.
+// Simulation (jeton factice XXXX.DUMMY.TOKEN.XXXX) : développement seulement.
+define('TURNSTILE_SECRET',   trim($_ENV['TURNSTILE_SECRET'] ?? ''));
+define('TURNSTILE_SITE_KEY', trim($_ENV['TURNSTILE_SITE_KEY'] ?? ''));
+define('CAPTCHA_SIMULATION', APP_ENV === 'development' && filter_var($_ENV['CAPTCHA_SIMULATION'] ?? 'false', FILTER_VALIDATE_BOOLEAN));
+
 // Inscription (SignupGuardService, login-bot-defense phase 5) : limites sur 1 h glissante
 // (0 = désactivé) et purge des comptes pending jamais vérifiés (0 = jamais).
 define('SIGNUP_MAX_PER_IP_HOUR',    (int)($_ENV['SIGNUP_MAX_PER_IP_HOUR']    ?? 10));

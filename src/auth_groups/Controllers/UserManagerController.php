@@ -894,7 +894,7 @@ class UserManagerController {
                 RateLimitService::record($email, 'verify-email-req');
 
                 // Tri de risque (toutes IP, global) avant tout envoi de courriel
-                if (RiskService::blockIfRisky($email, 'verify-email-req', $input['device_id'] ?? null)) {
+                if (RiskService::blockIfRisky($email, 'verify-email-req', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
                     return false;
                 }
             }

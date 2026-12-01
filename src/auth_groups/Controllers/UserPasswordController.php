@@ -81,7 +81,7 @@ class UserPasswordController {
             RateLimitService::record($email, 'pwd-reset-req');
 
             // Tri de risque (toutes IP, global) avant tout envoi de courriel
-            if (RiskService::blockIfRisky($email, 'pwd-reset-req', $input['device_id'] ?? null)) {
+            if (RiskService::blockIfRisky($email, 'pwd-reset-req', $input['device_id'] ?? null, $input['captcha_token'] ?? null)) {
                 return false;
             }
         }

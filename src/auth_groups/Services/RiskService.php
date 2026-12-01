@@ -19,8 +19,9 @@ use Database;
  *
  * Verdict : allow | challenge | drop. Un appareil connu passe toujours (pas de
  * verrouillage du vrai usager par un attaquant). En mode `observe` (défaut tant que
- * le CAPTCHA de la phase 3 n'existe pas), challenge est journalisé puis laissé
- * passer ; drop est toujours appliqué.
+ * le client ne gère pas le CAPTCHA), challenge est journalisé puis laissé passer ;
+ * en mode `enforce`, challenge exige un jeton Turnstile (CaptchaService, phase 3).
+ * drop est toujours appliqué, jeton ou non.
  */
 class RiskService
 {
@@ -146,12 +147,35 @@ class RiskService
     }
 
     /**
+     * Verdict après défi CAPTCHA (phase 3). Turnstile indisponible = échec ouvert :
+     * la requête passe (drop reste appliqué en amont, indépendamment du jeton).
+     */
+    public static function resolveChallenge(string $captchaResult): string
+    {
+        return in_array($captchaResult, [CaptchaService::VALID, CaptchaService::UNAVAILABLE], true)
+            ? self::ALLOW
+            : self::CHALLENGE;
+    }
+
+    /**
      * Applique le verdict : envoie la réponse 429 et retourne true si la requête
      * doit s'arrêter là (avant bcrypt / avant envoi de courriel).
+     * Un challenge appliqué (enforce) est levé par un jeton Turnstile valide ;
+     * siteverify n'est appelé que dans ce cas.
      */
-    public static function blockIfRisky(string $email, string $endpoint, ?string $deviceId = null): bool
+    public static function blockIfRisky(string $email, string $endpoint, ?string $deviceId = null, mixed $captchaToken = null): bool
     {
         $verdict = self::effective(self::assess($email, $endpoint, $deviceId), self::config()['mode']);
+
+        if ($verdict === self::CHALLENGE) {
+            $captcha = CaptchaService::verify(is_string($captchaToken) ? $captchaToken : null);
+            $verdict = self::resolveChallenge($captcha);
+            if ($captcha === CaptchaService::UNAVAILABLE) {
+                LogService::warning('CAPTCHA indisponible : défi levé (échec ouvert)', ['email' => $email, 'endpoint' => $endpoint]);
+            } elseif ($captcha === CaptchaService::INVALID) {
+                LogService::warning('CAPTCHA invalide', ['email' => $email, 'endpoint' => $endpoint]);
+            }
+        }
 
         if ($verdict === self::DROP) {
             LoggingMiddleware::logExit(429);
@@ -164,8 +188,9 @@ class RiskService
         if ($verdict === self::CHALLENGE) {
             LoggingMiddleware::logExit(429);
             Response::error('Vérification requise', [
-                'error'   => 'CHALLENGE_REQUIRED',
-                'message' => 'Une vérification supplémentaire est requise.',
+                'error'    => 'CHALLENGE_REQUIRED',
+                'message'  => 'Une vérification supplémentaire est requise.',
+                'site_key' => CaptchaService::siteKey(),
             ], 429);
             return true;
         }

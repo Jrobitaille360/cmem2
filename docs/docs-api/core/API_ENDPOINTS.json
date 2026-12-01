@@ -44,7 +44,8 @@
             "password": "string (required)",
             "app_id": "string (optional) — application cliente (cmemweb|puzzle|xmgame|jesaisquand) ; sinon en-tête X-App-Id. Connexion réussie → lien compte ↔ application créé ou réactivé (GET /users/me/apps). Inconnu → ignoré (connexion acceptée, aucun lien)",
             "device_id": "string (optional) — UUID stable côté client pour obtenir un device_token longue durée",
-            "device_name": "string (optional) — nom lisible de l'appareil (défaut: User-Agent)"
+            "device_name": "string (optional) — nom lisible de l'appareil (défaut: User-Agent)",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "response": {
             "token": "string — JWT Bearer",
@@ -64,7 +65,7 @@
             "401": "Email ou mot de passe incorrect",
             "403": "Email non vérifié",
             "422": "device_id fourni mais non UUID (format 8-4-4-4-12) → errors.device_id ; vérifié avant le mot de passe / le code, qui n'est donc pas consommé",
-            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED réservé au mode RISK_MODE=enforce (CAPTCHA, phase 3) : non émis tant que le serveur est en mode observe"
+            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 10 / 15 min sur ce courriel toutes IP) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, un jeton valide ne lève jamais RATE_LIMIT_EXCEEDED"
           }
         },
         {
@@ -73,7 +74,8 @@
           "description": "Envoyer un code OTP à 6 chiffres par email (valide 15 minutes). Si l'email est inconnu, aucun compte n'est créé à ce stade : le code est envoyé et le compte est créé par /auth/verify-code quand le code est validé (création différée, #550).",
           "auth_required": false,
           "body": {
-            "email": "string (required)"
+            "email": "string (required)",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "notes": [
             "Réponse toujours générique (HTTP 200) pour protéger l'énumération d'emails, sauf 403 si l'email existe mais n'est pas vérifié",
@@ -89,7 +91,7 @@
             "400": "Email manquant ou format invalide",
             "403": "Email existant mais non vérifié",
             "409": "Compte en attente de suppression définitive — errors.error_code = ACCOUNT_PENDING_DELETION, errors.purge_scheduled_at = date ISO 8601 UTC de l'effacement physique",
-            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED réservé au mode RISK_MODE=enforce (CAPTCHA, phase 3) : non émis tant que le serveur est en mode observe",
+            "429": "Trop de tentatives — errors.error = RATE_LIMIT_EXCEEDED : 5 max / 10 min par email+IP, ou tri de risque (trop de tentatives sur ce courriel toutes IP confondues, défaut 50 / 15 min ; un appareil connu, device_id actif du compte, n'est jamais bloqué). errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 10 / 15 min sur ce courriel toutes IP) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, un jeton valide ne lève jamais RATE_LIMIT_EXCEEDED",
             "500": "Erreur lors de l'envoi du code — le courriel OTP n'a pas pu être envoyé (SMTP / mail() en échec) ; aucun code n'arrivera, réessayer plus tard"
           }
         },
@@ -99,7 +101,8 @@
           "description": "Demander un code de restauration pour un compte supprimé dont le délai de grâce (30 jours) court encore. Canal distinct de /auth/send-code, qui répond 409 sur un tel compte.",
           "auth_required": false,
           "body": {
-            "email": "string (required)"
+            "email": "string (required)",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "notes": [
             "Réponse générique 200 dans tous les cas — aucun signal supplémentaire sur l'existence du compte",
@@ -111,7 +114,7 @@
           },
           "errors": {
             "400": "Email manquant ou format invalide",
-            "429": "Trop de demandes consécutives"
+            "429": "Trop de demandes consécutives ; errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 10 / 15 min sur ce courriel toutes IP) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, un jeton valide ne lève jamais RATE_LIMIT_EXCEEDED"
           }
         },
         {
@@ -406,13 +409,14 @@
           "description": "Renvoyer l'email de vérification. Le token n'est JAMAIS renvoyé dans la réponse.",
           "auth_required": false,
           "body": {
-            "email": "string (required)"
+            "email": "string (required)",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "response": "Message générique identique que le compte existe ou non : « Si cette adresse est associée à un compte non vérifié, un email de vérification sera envoyé. » — aucun champ token dans data",
           "rate_limit": "5 demandes par 10 minutes par couple (email + IP)",
           "errors": {
             "400": "Email manquant ou de format invalide",
-            "429": "Trop de demandes de vérification (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login)"
+            "429": "Trop de demandes de vérification (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login) ; errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 10 / 15 min sur ce courriel toutes IP) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, un jeton valide ne lève jamais RATE_LIMIT_EXCEEDED"
           }
         },
         {
@@ -421,13 +425,14 @@
           "description": "Demander un code de réinitialisation de mot de passe (6 chiffres, envoyé par courriel, valide 60 minutes). Le code n'est JAMAIS renvoyé dans la réponse.",
           "auth_required": false,
           "body": {
-            "email": "string (required)"
+            "email": "string (required)",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "response": "Message générique identique que le courriel existe ou non : « Si ce courriel existe, un code de réinitialisation a été envoyé. » — aucun champ token dans data",
           "rate_limit": "5 demandes par 10 minutes par couple (email + IP)",
           "errors": {
             "400": "Email manquant ou de format invalide",
-            "429": "Trop de demandes de réinitialisation (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login)"
+            "429": "Trop de demandes de réinitialisation (RATE_LIMIT_EXCEEDED) — par email+IP, ou tri de risque toutes IP confondues (voir /auth/login) ; errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 10 / 15 min sur ce courriel toutes IP) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, un jeton valide ne lève jamais RATE_LIMIT_EXCEEDED"
           }
         },
         {

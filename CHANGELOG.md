@@ -9,6 +9,14 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Défi CAPTCHA Cloudflare Turnstile (plan login-bot-defense, phase 3, task #541) : en mode `RISK_MODE=enforce`, une requête au-delà du seuil de défi sur `/auth/login`, `/auth/send-code`, `/auth/restore-account`, `/users/request-password-reset` ou `/users/resend-verification-email` reçoit `429 CHALLENGE_REQUIRED` avec `errors.site_key` ; la même requête renvoyée avec un `captcha_token` valide passe.
+  - `CaptchaService` vérifie le jeton par `siteverify`, seulement sur un verdict « challenge » : aucun appel réseau pour les requêtes ordinaires. Cloudflare injoignable ou secret absent : échec ouvert, la requête passe et un avertissement est journalisé. Un jeton valide ne lève jamais un `drop` (`RATE_LIMIT_EXCEEDED`).
+  - Nouvelles variables : `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`, `CAPTCHA_SIMULATION` (développement seulement : jeton factice `XXXX.DUMMY.TOKEN.XXXX` accepté, aucun appel Cloudflare).
+  - dev-cmem2 passe en `RISK_MODE=enforce` avec simulation. La production reste en `observe` jusqu'à ce que cmem_web gère le défi.
+  - Docs : `docs/docs-api/core/GUIDE.md` (§ Anti-brute-force) et `API_ENDPOINTS.json` (`captcha_token` sur les 5 endpoints). Tests : `test_captcha.php` (37) ; `test_auth_risk.php` tient compte du mode.
+
 ## [2.27.0] — 2026-11-29
 
 ### Ajouté
