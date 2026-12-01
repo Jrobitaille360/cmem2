@@ -279,6 +279,8 @@ define('CAPTCHA_SIMULATION', APP_ENV === 'development' && filter_var($_ENV['CAPT
 // (0 = désactivé) et purge des comptes pending jamais vérifiés (0 = jamais).
 define('SIGNUP_MAX_PER_IP_HOUR',    (int)($_ENV['SIGNUP_MAX_PER_IP_HOUR']    ?? 10));
 define('SIGNUP_MAX_GLOBAL_HOUR',    (int)($_ENV['SIGNUP_MAX_GLOBAL_HOUR']    ?? 100));
+define('SIGNUP_CHALLENGE_PER_IP_HOUR', (int)($_ENV['SIGNUP_CHALLENGE_PER_IP_HOUR'] ?? 3));
+define('SIGNUP_CHALLENGE_GLOBAL_HOUR', (int)($_ENV['SIGNUP_CHALLENGE_GLOBAL_HOUR'] ?? 30));
 define('SIGNUP_PENDING_PURGE_DAYS', (int)($_ENV['SIGNUP_PENDING_PURGE_DAYS'] ?? 7));
 
 // Proxies de confiance (liste séparée par des virgules) : seuls eux peuvent fournir

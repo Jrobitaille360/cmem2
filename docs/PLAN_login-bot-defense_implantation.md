@@ -173,3 +173,32 @@ Phase 3 terminée (#541). Test de bout en bout en prod (défi armé sur un compt
 
 - Clients Flutter (puzzle, kestyon, jesaisquand, XMGame) : suivre les directives #578 à #581 ; d'ici là, un usager défié y voit un 429 générique (rare hors attaque).
 - Phase 5 : défi CAPTCHA sur `/users/register` (les limites d'inscription y restent un refus 429 franc).
+
+## Phase 5, itération 3 — défi CAPTCHA sur `/users/register`
+
+- Début : 2026-12-01 ; tâche cmem #550.
+- Décisions (utilisateur) : seuils de défi 3 inscriptions par IP et 30 au total sur 1 h (sous les limites dures 10 et 100) ; directive vers jdb, qui appelle `/users/register`.
+- Choix : `send-code` n'est pas défié pour un courriel inconnu (un défi réservé aux courriels inconnus révélerait qu'un compte n'existe pas) ; il garde le refus silencieux et le tri par courriel de la phase 2. Seuils dev : 300 par IP et 800 au total (`.env` local et `private/utilitaires/.env.dev.online`), sous les limites dures de dev (500 et 1000).
+
+### Critères d'acceptation
+
+1. `verdictSignup()` : `drop` au-delà des limites `SIGNUP_MAX_*`, `challenge` au-delà des seuils `SIGNUP_CHALLENGE_*`, 0 = désactivé, `ENABLE_RATE_LIMITING=false` = `allow`.
+2. `finalVerdict()` : `observe` laisse passer `challenge` sans appeler Turnstile ; en `enforce`, un jeton valide ou Turnstile indisponible donne `allow`, un jeton invalide ou absent donne `challenge` ; `drop` n'est jamais levé.
+3. `.env.example` documente `SIGNUP_CHALLENGE_PER_IP_HOUR=3` et `SIGNUP_CHALLENGE_GLOBAL_HOUR=30`.
+4. HTTP `register` : sans jeton ou avec un jeton invalide → 429 `CHALLENGE_REQUIRED` + `site_key`, aucun compte ; jeton valide ou Turnstile indisponible → 201 ; limite dure → 429 `RATE_LIMIT_EXCEEDED` même avec un jeton valide.
+
+### Étapes
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Tests en échec (`private/tests/test_signup_captcha.php`) | 2026-12-01 | 2026-12-01 | 40 % : méthodes et variables absentes, register 201 au-delà du seuil de défi |
+| Implémentation : `SignupGuardService::verdictSignup()`, `finalVerdict()`, `checkSignup()`, branchement dans `UserManagerController::register`, `environment.php`, `.env.example`, `.env` dev | 2026-12-01 | 2026-12-01 | En processus : tout vert sauf HTTP (déploiement dev requis) |
+| Déploiement dev (arbre de travail) | 2026-12-01 | 2026-12-01 | `test_signup_captcha` 100 % ; `test_signup_guard`, `test_users`, `test_auth_otp`, `test_auth_deferred_signup`, `test_captcha`, `test_auth_risk`, `test_access_approval`, `test_email_verification` verts |
+| Docs API (`docs/docs-api/core/`), CHANGELOG | 2026-12-01 | 2026-12-01 | `captcha_token` sur register, contrat `CHALLENGE_REQUIRED` |
+| Non-régression : suite complète (cible dev-cmem) | 2026-12-01 | 2026-12-01 | 3788/3788, 0 échec |
+| Directive jdb #586 | 2026-12-01 | 2026-12-01 | Créée (`CHALLENGE_REQUIRED` sur le formulaire d'inscription) |
+
+### Reste à faire (phase 5)
+
+- Prod : déployer avec la prochaine release (aucune migration ; `SIGNUP_CHALLENGE_*` absents de `.env.prod` → défauts 3 et 30).
+- Suivre la directive jdb #586 ; kestyon appelle aussi register (couvert par la directive #579).

@@ -364,7 +364,8 @@
           "body": {
             "name": "string (required)",
             "email": "string (required, format email)",
-            "password": "string (required) — politique unique : min 8 caractères, au moins une minuscule, une majuscule, un chiffre et un caractère spécial"
+            "password": "string (required) — politique unique : min 8 caractères, au moins une minuscule, une majuscule, un chiffre et un caractère spécial",
+            "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
           },
           "response": {
             "user": {
@@ -383,7 +384,7 @@
             "400": "Données invalides (name min 2, email, politique de mot de passe)",
             "409": "Email déjà utilisé (compte actif ou supprimé)",
             "422": "errors.error = EMAIL_NOT_ACCEPTED : domaine de courriel jetable ou partie locale triviale (1 caractère, test, asdf…) ; aussi age_restriction (< 16 ans)",
-            "429": "errors.error = RATE_LIMIT_EXCEEDED : trop d'inscriptions récentes depuis cette IP ou au total (1 h glissante)"
+            "429": "errors.error = RATE_LIMIT_EXCEEDED : trop d'inscriptions récentes depuis cette IP ou au total (1 h glissante, défaut 10 / IP et 100 au total), même avec un captcha_token valide. errors.error = CHALLENGE_REQUIRED (RISK_MODE=enforce seulement, au-delà du seuil de défi, défaut 3 / IP ou 30 au total sur 1 h) : afficher le widget Cloudflare Turnstile avec errors.site_key puis renvoyer la même requête avec captcha_token ; un jeton absent ou invalide redonne CHALLENGE_REQUIRED, aucun compte n'est créé"
           }
         },
         {

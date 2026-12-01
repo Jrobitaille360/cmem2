@@ -9,6 +9,12 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Défi CAPTCHA Cloudflare Turnstile sur `POST /users/register` (plan login-bot-defense, phase 5, task #550) : en mode `RISK_MODE=enforce`, au-delà de `SIGNUP_CHALLENGE_PER_IP_HOUR` (défaut 3) inscriptions par IP ou `SIGNUP_CHALLENGE_GLOBAL_HOUR` (défaut 30) au total sur 1 h glissante, la requête reçoit `429 CHALLENGE_REQUIRED` avec `errors.site_key` et aucun compte n'est créé ; la même requête renvoyée avec un `captcha_token` valide passe (Turnstile injoignable : échec ouvert). Les limites dures `SIGNUP_MAX_*` donnent toujours `429 RATE_LIMIT_EXCEEDED`, jeton ou non. En mode `observe`, le défi est seulement journalisé.
+  - `SignupGuardService::verdictSignup()` (`allow` / `challenge` / `drop`), `finalVerdict()` et `checkSignup()` ; `/auth/send-code` inchangé (refus silencieux, pour ne pas révéler qu'un courriel est inconnu).
+  - Docs : `docs/docs-api/core/GUIDE.md` et `API_ENDPOINTS.json` (`captcha_token` sur register). Tests : `test_signup_captcha.php`.
+
 ## [2.28.0] — 2026-11-30
 
 ### Ajouté

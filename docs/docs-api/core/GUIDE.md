@@ -69,6 +69,7 @@ Tri de risque (depuis 2026-11-28) sur `/auth/login`, `/auth/send-code`, `/auth/r
 - le client affiche alors le widget Turnstile avec cette clé, puis renvoie **la même requête** avec le champ `captcha_token` (jeton produit par le widget, à usage unique) ; un jeton absent ou invalide redonne `CHALLENGE_REQUIRED` ;
 - un jeton valide ne lève jamais `RATE_LIMIT_EXCEEDED` ; si Cloudflare est injoignable, le serveur laisse passer la requête (échec ouvert) ;
 - en mode `observe` (défaut en production tant que les clients ne gèrent pas le défi), `CHALLENGE_REQUIRED` n'est pas émis ; un client qui ne le gère pas peut le traiter comme un 429 générique ;
+- `POST /users/register` suit le même contrat `CHALLENGE_REQUIRED` / `captcha_token`, avec ses propres seuils par IP et globaux (voir § POST /users/register) ;
 - dev-cmem2 (depuis 2026-11-30) : mode `enforce` avec simulation Turnstile ; le jeton factice `XXXX.DUMMY.TOKEN.XXXX`, produit par les clés de test Cloudflare (site key `1x00000000000000000000AA`), est accepté. Le code OTP fixe de dev n'exempte pas `/auth/send-code` du défi (seulement du rate limit). Comptes de test armés à la demande par cmem2_API : `challenge-send@test.local` (send-code) et `challenge-restore@test.local` (restore-account, compte en délai de grâce) ; défi actif 15 min après armement.
 
 L'IP client est `REMOTE_ADDR` : `X-Forwarded-For` n'est honoré que derrière un proxy de confiance (`TRUSTED_PROXIES`).
@@ -323,7 +324,8 @@ Un email de vérification est envoyé. La connexion est bloquée (403) tant que 
 Défense anti-bot (depuis 2026-11-28) :
 
 - adresse d'un domaine jetable (mailinator, yopmail…) ou partie locale triviale (1 caractère, `test`, `asdf`…) : `422 EMAIL_NOT_ACCEPTED` ;
-- trop d'inscriptions récentes depuis la même IP ou au total (1 h glissante) : `429 RATE_LIMIT_EXCEEDED` ;
+- au-delà du seuil de défi (défaut 3 inscriptions par IP ou 30 au total sur 1 h glissante, `RISK_MODE=enforce`) : `429 CHALLENGE_REQUIRED` avec `errors.site_key` ; afficher le widget Turnstile puis renvoyer la même requête avec `captcha_token` (voir § Anti-brute-force), aucun compte créé d'ici là ;
+- trop d'inscriptions récentes depuis la même IP ou au total (défaut 10 par IP ou 100 au total sur 1 h glissante) : `429 RATE_LIMIT_EXCEEDED`, même avec un jeton valide ;
 - un compte jamais vérifié, jamais connecté et non approuvé est purgé après 7 jours.
 
 `POST /auth/send-code` applique le même filtre et les mêmes limites à un courriel inconnu (future inscription), mais sans le dire : réponse générique 200, aucun code envoyé.

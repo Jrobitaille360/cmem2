@@ -85,18 +85,76 @@ class SignupGuardService
      */
     public static function decideSignup(array $counts, array $cfg): bool
     {
+        return self::verdictSignup($counts, $cfg) !== RiskService::DROP;
+    }
+
+    /**
+     * Verdict d'inscription : drop au-delà des limites dures (SIGNUP_MAX_*),
+     * challenge au-delà des seuils de défi (SIGNUP_CHALLENGE_*), sinon allow.
+     * Un seuil à 0 est désactivé.
+     *
+     * @param array{ip:int,global:int} $counts
+     * @param array{enabled:bool,per_ip_hour:int,global_hour:int,challenge_per_ip_hour?:int,challenge_global_hour?:int} $cfg
+     */
+    public static function verdictSignup(array $counts, array $cfg): string
+    {
         if (empty($cfg['enabled'])) {
-            return true;
+            return RiskService::ALLOW;
         }
-        $perIp  = (int) $cfg['per_ip_hour'];
-        $global = (int) $cfg['global_hour'];
-        if ($perIp > 0 && (int) $counts['ip'] >= $perIp) {
-            return false;
+        $over = fn (int $count, int $limit): bool => $limit > 0 && $count >= $limit;
+        $ip     = (int) $counts['ip'];
+        $global = (int) $counts['global'];
+
+        if ($over($ip, (int) $cfg['per_ip_hour']) || $over($global, (int) $cfg['global_hour'])) {
+            return RiskService::DROP;
         }
-        if ($global > 0 && (int) $counts['global'] >= $global) {
-            return false;
+        if ($over($ip, (int) ($cfg['challenge_per_ip_hour'] ?? 0))
+            || $over($global, (int) ($cfg['challenge_global_hour'] ?? 0))) {
+            return RiskService::CHALLENGE;
         }
-        return true;
+        return RiskService::ALLOW;
+    }
+
+    /**
+     * Verdict appliqué : en observe, un challenge passe ; en enforce, il est levé par
+     * un jeton valide ou par Turnstile indisponible (échec ouvert). drop jamais levé.
+     * $captcha n'est appelé que pour un challenge appliqué.
+     *
+     * @param callable():string $captcha résultat CaptchaService (valid|invalid|missing|unavailable)
+     */
+    public static function finalVerdict(string $verdict, string $mode, callable $captcha): string
+    {
+        $verdict = RiskService::effective($verdict, $mode);
+        if ($verdict !== RiskService::CHALLENGE) {
+            return $verdict;
+        }
+        return RiskService::resolveChallenge($captcha());
+    }
+
+    /** Verdict appliqué pour une inscription par /users/register. Journalise défi et refus. */
+    public static function checkSignup(string $email, mixed $captchaToken = null): string
+    {
+        $ip      = RateLimitService::getClientIp();
+        $counts  = self::signupCounts($ip);
+        $verdict = self::verdictSignup($counts, self::config());
+        if ($verdict === RiskService::ALLOW) {
+            return $verdict;
+        }
+
+        $mode     = RiskService::config()['mode'];
+        $captcha  = null;
+        $final    = self::finalVerdict($verdict, $mode, function () use ($captchaToken, &$captcha): string {
+            return $captcha = CaptchaService::verify(is_string($captchaToken) ? $captchaToken : null);
+        });
+
+        LogService::warning('Inscription : risque ' . $verdict . ' (' . $mode . ')', [
+            'email'   => $email,
+            'ip'      => $ip,
+            'counts'  => $counts,
+            'captcha' => $captcha,
+            'final'   => $final,
+        ]);
+        return $final;
     }
 
     /** @return array{ip:int,global:int} */
@@ -132,13 +190,15 @@ class SignupGuardService
         RateLimitService::record($email, self::ENDPOINT);
     }
 
-    /** @return array{enabled:bool,per_ip_hour:int,global_hour:int} */
+    /** @return array{enabled:bool,per_ip_hour:int,global_hour:int,challenge_per_ip_hour:int,challenge_global_hour:int} */
     public static function config(): array
     {
         return [
-            'enabled'     => defined('ENABLE_RATE_LIMITING') ? (bool) ENABLE_RATE_LIMITING : true,
-            'per_ip_hour' => defined('SIGNUP_MAX_PER_IP_HOUR') ? (int) SIGNUP_MAX_PER_IP_HOUR : 10,
-            'global_hour' => defined('SIGNUP_MAX_GLOBAL_HOUR') ? (int) SIGNUP_MAX_GLOBAL_HOUR : 100,
+            'enabled'               => defined('ENABLE_RATE_LIMITING') ? (bool) ENABLE_RATE_LIMITING : true,
+            'per_ip_hour'           => defined('SIGNUP_MAX_PER_IP_HOUR') ? (int) SIGNUP_MAX_PER_IP_HOUR : 10,
+            'global_hour'           => defined('SIGNUP_MAX_GLOBAL_HOUR') ? (int) SIGNUP_MAX_GLOBAL_HOUR : 100,
+            'challenge_per_ip_hour' => defined('SIGNUP_CHALLENGE_PER_IP_HOUR') ? (int) SIGNUP_CHALLENGE_PER_IP_HOUR : 3,
+            'challenge_global_hour' => defined('SIGNUP_CHALLENGE_GLOBAL_HOUR') ? (int) SIGNUP_CHALLENGE_GLOBAL_HOUR : 30,
         ];
     }
 

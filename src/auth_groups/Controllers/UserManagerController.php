@@ -208,11 +208,21 @@ class UserManagerController {
                 ], 422);
                 return false;
             }
-            if (!SignupGuardService::allowSignup($signupEmail)) {
+            $signupVerdict = SignupGuardService::checkSignup($signupEmail, $input['captcha_token'] ?? null);
+            if ($signupVerdict === RiskService::DROP) {
                 LoggingMiddleware::logExit(429);
                 Response::error('Trop d\'inscriptions', [
                     'error'   => 'RATE_LIMIT_EXCEEDED',
                     'message' => 'Trop d\'inscriptions récentes. Réessayez plus tard.',
+                ], 429);
+                return false;
+            }
+            if ($signupVerdict === RiskService::CHALLENGE) {
+                LoggingMiddleware::logExit(429);
+                Response::error('Vérification requise', [
+                    'error'    => 'CHALLENGE_REQUIRED',
+                    'message'  => 'Une vérification supplémentaire est requise.',
+                    'site_key' => \AuthGroups\Services\CaptchaService::siteKey(),
                 ], 429);
                 return false;
             }

@@ -32,6 +32,7 @@ php private/tests/test_auth_constant_time.php
 php private/tests/test_auth_deferred_signup.php
 php private/tests/test_auth_risk.php
 php private/tests/test_signup_guard.php
+php private/tests/test_signup_captcha.php
 php private/tests/test_auth_test_code.php
 php private/tests/test_booking.php
 php private/tests/test_calendars.php
