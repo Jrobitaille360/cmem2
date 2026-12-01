@@ -60,10 +60,14 @@
 
 | Migration `20261128_login_risk_indexes.sql` sur dev (`lmdkhdg5_dev_cmem2`, PDO via `.env` local) | 2026-11-28 | 2026-11-28 | `idx_risk_email` et `idx_risk_global` créés ; `test_auth_risk.php` 50/50 |
 
-### Reste à faire
+### Mise en production (phase 2)
 
-- Appliquer `docs/20261128_login_risk_indexes.sql` en prod avec la prochaine release (confirmation requise).
-- Passer `RISK_MODE=enforce` avec la phase 3 (CAPTCHA).
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Migration `20261128_login_risk_indexes.sql` en prod (release v2.27.0) | 2026-11-28 | 2026-11-28 | Appliquée, vérifiée par `SHOW INDEX FROM login_attempts` (`docs/versions-old/v-2-27-0/2.27.0_PRODUCTION.md`) |
+| `RISK_MODE=enforce` en prod (avec la phase 3, release v2.28.0) | 2026-11-30 22:31 | 2026-11-30 22:31 | Voir « Mise en production » de la phase 3 |
+
+- Fin de la phase 2 : 2026-12-01 (clôture de #540, aucun reste).
 
 ## Phase 5 — Inscription : défense anti-bot (partielle)
 
