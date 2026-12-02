@@ -24,6 +24,24 @@ class LoggingMiddleware
     ];
 
     /**
+     * Routes de localisation : ni paramètres de requête (coordonnées) ni IP dans les
+     * journaux. L'IP ne sert qu'au rate-limit. (Directive carte_ouverte #595.)
+     */
+    private const PRIVATE_LOCATION_PATHS = [
+        '/carte/',
+    ];
+
+    private static function isPrivateLocation(string $endpoint): bool
+    {
+        foreach (self::PRIVATE_LOCATION_PATHS as $prefix) {
+            if (strpos($endpoint, $prefix) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Le corps de cette requête doit-il rester hors des journaux ?
      */
     private static function bodyIsUnlogged(string $endpoint): bool
@@ -72,9 +90,11 @@ class LoggingMiddleware
         
         $data['headers'] = $headers;
         
+        $privateLocation = self::isPrivateLocation($endpoint);
+
         // Query parameters
         if (!empty($_GET)) {
-            $data['query'] = $_GET;
+            $data['query'] = $privateLocation ? '[NOT_LOGGED]' : $_GET;
         }
         
         // Body data (pour POST, PUT, PATCH)
@@ -110,7 +130,7 @@ class LoggingMiddleware
             }
         }
         
-        LogService::logEntry($method, $endpoint, $data);
+        LogService::logEntry($method, $endpoint, $data, $privateLocation);
     }
     
     /**

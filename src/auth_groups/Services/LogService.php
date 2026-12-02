@@ -130,12 +130,12 @@ class LogService
     /**
      * Log l'entrée dans un endpoint de l'API
      */
-    public static function logEntry(string $method, string $endpoint, array $data = []): void
+    public static function logEntry(string $method, string $endpoint, array $data = [], bool $omitIp = false): void
     {
         $context = [
             'method' => $method,
             'endpoint' => $endpoint,
-            'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+            'ip' => $omitIp ? '[NOT_LOGGED]' : ($_SERVER['REMOTE_ADDR'] ?? 'unknown'),
             'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
             'data' => $data
         ];

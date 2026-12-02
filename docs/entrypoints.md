@@ -10,6 +10,7 @@ Chaque module expose sa documentation d'API au format JSON. Ces fichiers décriv
 | [projets/API_PROJETS_ENDPOINTS.json](docs-api/projets/API_PROJETS_ENDPOINTS.json) | 18 | Gestion de projet : tâches, hiérarchie/dépendances (DAG), round-trip JSON, export `.ics` VEVENT, corbeille projets et tâches (`/deleted` + restore). |
 | [links/API_LINKS_ENDPOINTS.json](docs-api/links/API_LINKS_ENDPOINTS.json) | 3 | Liens croisés bidirectionnels entre entités (event, task, journal, project, project_task, file, contact, interaction, opportunite) : création idempotente, liste enrichie du titre cible, suppression, cascade de purge. |
 | [booking/API_BOOKING_ENDPOINTS.json](docs-api/booking/API_BOOKING_ENDPOINTS.json) | 7 | Réservation publique : page hôte (`/booking/page`, JWT), créneaux libres et réservation atomique par slug (public, rate-limité), annulation par token. |
+| [carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | 2 | Carte ouverte (public, rate-limité, coordonnées jamais journalisées) : provenance des couches (`/carte/couches`), croisement d'un point avec les 5 couches « terrain » (`/carte/fiche`). Import CLI par municipalité. |
 | [items/API_ITEMS_ENDPOINTS.json](docs-api/items/API_ITEMS_ENDPOINTS.json) | 13 | Gestionnaire d'items génériques — privé / public / partagé, catégories, permissions par utilisateur. |
 | [quiz/API_QUIZ_ENDPOINTS_v1_0_0.json](docs-api/quiz/API_QUIZ_ENDPOINTS_v1_0_0.json) | 17 | Quiz temps réel : CRUD quiz/questions, sessions animateur (JWT) et participants (participant_token). |
 | [jesaisquand/API_JESAISQUAND_ENDPOINTS.json](docs-api/jesaisquand/API_JESAISQUAND_ENDPOINTS.json) | 10 | « Je sais quand » : paquets de cartes chronologiques (solo), parties multijoueur au tour par tour arbitrées par le serveur (invités, jeton joueur, dates des mains jamais exposées, `304` sur `?depuis=`), import admin des paquets, illustration et crédit des cartes journalisés. |
@@ -36,6 +37,7 @@ Chaque guide complète le JSON avec les flux d'intégration, exemples et codes d
 | [contacts/GUIDE.md](docs-api/contacts/GUIDE.md) | Fiches contacts, champs répétables, vCard 4.0 et import, cap de plan, chiffrement de bout en bout, envoi de courriel, CRM (interactions, opportunités), GED, relance. |
 | [links/GUIDE.md](docs-api/links/GUIDE.md) | Modèle polymorphe des liens, règles (idempotence, sens inverse, scoping propriétaire), cascade de purge. |
 | [booking/GUIDE.md](docs-api/booking/GUIDE.md) | Gating par plan, endpoints hôte et publics, génération des zones, cron, erreurs. |
+| [carte_ouverte/GUIDE.md](docs-api/carte_ouverte/GUIDE.md) | Fiche « terrain » par couche, vie privée, emprise municipale, import CLI, erreurs. |
 | [items/GUIDE.md](docs-api/items/GUIDE.md) | Items privés/publics/partagés, catégories, permissions par utilisateur. |
 | [quiz/GUIDE.md](docs-api/quiz/GUIDE.md) | Flux animateur (JWT) et participant (participant_token), sessions, leaderboard. |
 | [jesaisquand/GUIDE.md](docs-api/jesaisquand/GUIDE.md) | Flux salon → démarrage → interrogation `?depuis=` → coups, règles de pose, champs jamais exposés, import et édition admin des cartes. |

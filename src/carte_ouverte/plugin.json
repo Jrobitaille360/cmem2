@@ -1,0 +1,21 @@
+{
+    "name": "CarteOuverte",
+    "version": "1.0.0",
+    "description": "Carte ouverte — croisement d'un point avec les couches de données ouvertes du Québec (fiche « terrain »)",
+    "author": "CMEM Team",
+    "namespace": "CarteOuverte",
+    "main_class": "CarteOuverte\\CarteOuvertePlugin",
+    "min_cmem_version": "2.29.0",
+    "status": "active",
+    "dependencies": {
+        "cmem2_core": ">=2.29.0"
+    },
+    "routes": {
+        "prefix": "/carte",
+        "public_routes": [
+            "/carte/couches",
+            "/carte/fiche"
+        ],
+        "auth_routes": []
+    }
+}

@@ -1,0 +1,127 @@
+{
+  "api": {
+    "name": "Carte ouverte API",
+    "version": "1.0.0",
+    "description": "Croisement d'un point WGS84 avec les couches de données ouvertes du Québec (fiche « terrain » de carte_ouverte) et provenance des couches. Routes publiques, sans authentification, rate-limitées par IP.",
+    "generated": "2026-12-02",
+    "base_url": "/carte",
+    "authentication": {
+      "types": ["NONE"],
+      "description": "Aucune authentification. Rate-limit par IP : 60 requêtes / minute par route (429 RATE_LIMITED)."
+    },
+    "notes": [
+      "Vie privée : ni les paramètres de requête (coordonnées) ni l'IP ne sont écrits dans les journaux de l'API pour /carte/* ; l'IP ne sert qu'au rate-limit (table login_attempts, purgée).",
+      "Résultats bruts par couche : les libellés, textes d'avertissement et la mise en forme restent côté front. Information indicative, jamais un avis légal.",
+      "Unité d'évaluation, jamais le lot cadastral : aucune donnée cadastrale ni nominative n'est stockée.",
+      "Données importées par municipalité par la commande CLI src/carte_ouverte/cli/import_couches.php (GeoJSON WGS84 produits par carte_ouverte/scripts/couches_terrain.sh). Ré-import = remplacement complet de la municipalité.",
+      "Municipalité sans limite officielle importée (limite_{code}.geojson absent) : l'emprise est le rectangle englobant ses objets. Un point près de la municipalité mais hors de ses limites peut alors recevoir statut ok (dedans false) au lieu de indisponible.",
+      "Réponses cacheables : Cache-Control public, max-age=3600 (/carte/couches) et max-age=86400 (/carte/fiche)."
+    ]
+  },
+  "endpoints": {
+    "public": {
+      "description": "Routes publiques",
+      "base_path": "/carte",
+      "auth_required": false,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/carte/couches",
+          "description": "Couches disponibles et leur provenance (exigence CC-BY), dans l'ordre de couches.json, avec les codes des municipalités couvertes.",
+          "response_success": {
+            "http_status": 200,
+            "headers": { "Cache-Control": "public, max-age=3600" },
+            "body": {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "couches": [
+                  {
+                    "id": "zone_agricole",
+                    "titre": "Zone agricole",
+                    "producteur": "Commission de protection du territoire agricole du Québec (CPTAQ)",
+                    "source": "Zone agricole transposée au cadastre du Québec (CPTAQ)",
+                    "licence": "CC-BY 4.0",
+                    "licence_url": "https://creativecommons.org/licenses/by/4.0/deed.fr",
+                    "millesime": 2026,
+                    "date_donnee": "2026-05-01",
+                    "date_ingestion": "2026-12-01",
+                    "lien_officiel": "https://www.donneesquebec.ca/recherche/dataset/zone-agricole-transposee",
+                    "municipalites": ["64015"]
+                  }
+                ]
+              }
+            }
+          },
+          "fields": {
+            "id": "string — identifiant de couche (role, zone_agricole, zones_inondables, milieux_humides, feux_foret, internet)",
+            "titre": "string",
+            "producteur": "string|null",
+            "source": "string|null",
+            "licence": "string|null",
+            "licence_url": "string|null",
+            "millesime": "int|null",
+            "date_donnee": "date YYYY-MM-DD|null — date de la donnée source",
+            "date_ingestion": "date YYYY-MM-DD|null — date de production du fichier importé",
+            "lien_officiel": "string|null — page officielle du jeu de données",
+            "municipalites": "string[] — codes géographiques MAMH couverts"
+          },
+          "errors": {
+            "429": "RATE_LIMITED"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/carte/fiche",
+          "description": "Croise un point WGS84 avec les 5 couches « terrain ». Chaque couche porte statut ok ou indisponible (donnée absente pour cette municipalité, ou erreur) ; une couche indisponible n'empêche pas les autres. Point hors de toute municipalité importée : 200, les 5 couches indisponible.",
+          "query": {
+            "lon": "number (requis) — longitude WGS84, dans l'emprise du Québec (-79.8 à -57.0)",
+            "lat": "number (requis) — latitude WGS84, dans l'emprise du Québec (44.9 à 62.7)"
+          },
+          "methods_by_layer": {
+            "zone_agricole": "point dans polygone → { dedans: bool }",
+            "zones_inondables": "point dans polygone → { dedans: bool, zones: [{ description, no_rapport, nm_rapport, date_rapport }] } — dédoublonnée, grand courant d'abord",
+            "milieux_humides": "point dans polygone → { dedans: bool, milieux: [{ classe, confiance }] } — dédoublonnée",
+            "feux_foret": "point dans polygone → { classe: 1..5 | null } — classe maximale ; null si aucune",
+            "internet": "pseudo-logement le plus proche à 500 m au plus (haversine, rayon 6 371 008,8 m) → { proche: { c, f, s, m, distance_m } | null } — c combiné, f filaire, s sans fil fixe (codes de seuil DNLB, chaîne vide = aucun), m LTE 0/1, distance_m arrondie au mètre"
+          },
+          "response_success": {
+            "http_status": 200,
+            "headers": { "Cache-Control": "public, max-age=86400" },
+            "body": {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "point": { "lon": -73.6652132330845, "lat": 45.7334062186953 },
+                "couches": {
+                  "zone_agricole": { "statut": "ok", "dedans": false },
+                  "zones_inondables": { "statut": "ok", "dedans": false, "zones": [] },
+                  "milieux_humides": { "statut": "ok", "dedans": false, "milieux": [] },
+                  "feux_foret": { "statut": "ok", "classe": null },
+                  "internet": { "statut": "ok", "proche": { "c": "50_10", "f": "50_10", "s": "50_10", "m": 1, "distance_m": 18 } }
+                }
+              }
+            }
+          },
+          "response_unavailable_layer": {
+            "feux_foret": { "statut": "indisponible" }
+          },
+          "errors": {
+            "422": "Coordonnées invalides — errors.lon / errors.lat (absent ou non numérique) ou errors.point (hors de l'emprise du Québec)",
+            "429": "RATE_LIMITED"
+          }
+        }
+      ]
+    }
+  },
+  "import": {
+    "command": "php src/carte_ouverte/cli/import_couches.php --municipalite=<code> --dir=<dossier>",
+    "delete": "php src/carte_ouverte/cli/import_couches.php --supprimer=<code>",
+    "files": {
+      "couches.json": "provenance ; champ fichier par couche (non exposé par l'API)",
+      "{couche}_{code}.geojson": "FeatureCollection WGS84 (RFC 7946) par couche ; fichier absent = couche indisponible pour la municipalité",
+      "limite_{code}.geojson": "facultatif — limite officielle de la municipalité (Polygon/MultiPolygon) ; sinon rectangle englobant"
+    },
+    "behaviour": "Transaction : suppression de la municipalité (cascade sur ses objets et sa couverture) puis réimport. Aucun traitement géo lourd côté serveur (reprojection, découpage et simplification faits en amont)."
+  }
+}
