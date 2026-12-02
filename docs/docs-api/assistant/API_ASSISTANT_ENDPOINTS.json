@@ -202,6 +202,21 @@
           "request_body": { "host": "string?", "port": "int?", "encryption": "string?", "username": "string?", "password": "string?", "from_email": "email?", "from_name": "string?", "send_to_self": "bool? (défaut false)" },
           "response_success": { "http_status": 200, "body": { "success": true, "message": "Connexion SMTP réussie", "data": { "ok": true, "verified": "bool", "sent": "bool|null" } } },
           "errors": { "404": "SMTP_NOT_CONFIGURED (sans host et rien d'enregistré)", "422": "SMTP_HOST_FORBIDDEN | SMTP_HOST_UNREACHABLE | SMTP_TLS_FAILED | SMTP_AUTH_FAILED | SMTP_SEND_FAILED — message lisible", "429": "SMTP_TEST_RATE_LIMITED" }
+        },
+        {
+          "method": "GET",
+          "path": "/assistant/daily-summary",
+          "description": "Préférences du résumé quotidien par courriel (API-09). Jamais de 404 : défaut { enabled: false, send_time: \"07:00\" } si jamais réglé.",
+          "response_success": { "http_status": 200, "body": { "success": true, "data": { "enabled": "bool", "send_time": "HH:MM" } } },
+          "errors": { "403": "MODULE_NOT_AVAILABLE" }
+        },
+        {
+          "method": "PUT",
+          "path": "/assistant/daily-summary",
+          "description": "Modifie les préférences ; un champ absent est conservé. send_time = heure locale du compte (users.timezone, sinon fuseau du premier calendrier, sinon America/Montreal), à la minute. Le résumé part une fois par jour local, entre send_time et send_time + 60 min : tâches non terminées dues ce jour-là, puis section « En retard » (20 au plus) ; rien si aucune tâche. Tâches chiffrées : titre générique. SMTP personnel s'il est configuré, sinon SMTP système. Aucun envoi si le module est retiré ou éteint, ou si email_notifications_enabled = false (préférence conservée). Pur gabarit : aucun appel au modèle, rien d'imputé au budget IA.",
+          "request_body": { "enabled": "bool?", "send_time": "string? HH:MM (00:00 à 23:59)" },
+          "response_success": { "http_status": 200, "body": { "success": true, "message": "Résumé quotidien enregistré", "data": { "enabled": true, "send_time": "06:30" } } },
+          "errors": { "403": "MODULE_NOT_AVAILABLE", "422": "{ enabled: 'Booléen attendu…' } | { send_time: 'Heure attendue au format HH:MM…' }" }
         }
       ]
     }

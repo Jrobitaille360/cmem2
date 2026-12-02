@@ -578,6 +578,14 @@ class UserManagerController {
                     return false;
                 }
             }
+            // timezone_mode : indicateur lu par les clients (directive cmem_web #589), sans effet serveur
+            if (array_key_exists('timezone_mode', $input)
+                && !in_array($input['timezone_mode'], ['auto', 'fixed'], true)) {
+                LoggingMiddleware::logExit(422);
+                Response::error('Données de validation invalides',
+                    ['timezone_mode' => ['valeur attendue : auto ou fixed']], 422);
+                return false;
+            }
 
             // Vérifier l'authentification
             if ( !RoleHelper::isAtLeast($currentUserRole, 'ADMINISTRATEUR') && $userId !== $currentUserId) {
@@ -645,6 +653,7 @@ class UserManagerController {
             $user->timezone = array_key_exists('timezone', $input)
                 ? $input['timezone']                 // null explicite = retour au repli
                 : ($userData['timezone'] ?? null);   // champ absent = valeur conservée
+            $user->timezone_mode = $input['timezone_mode'] ?? ($userData['timezone_mode'] ?? 'auto');
             $user->email_verified = $userData['email_verified'];
             if ($user->update()) {
                 LogService::info("Profil utilisateur mis à jour", [

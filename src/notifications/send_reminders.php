@@ -36,6 +36,7 @@ require_once $rootDir . '/src/auth_groups/loader.php';
 require_once $rootDir . '/src/push/autoloader.php';
 require_once $rootDir . '/src/assistant/autoloader.php';
 
+use Assistant\Services\DailySummaryService;
 use Assistant\Services\UserSmtpService;
 use AuthGroups\Controllers\NotificationSettingsController;
 use AuthGroups\Services\DbAvailability;
@@ -292,6 +293,53 @@ try {
         }
     }
 
+    // Résumé quotidien du module Assistant (API-09, #259) : canal courriel, un par jour local
+    //   SUMMARY user=… date=… today=N overdue=M today_titles="…|…" overdue_titles="…|…"
+    $stats['summary_sent'] = 0;
+    $stats['summary_failed'] = 0;
+    if ($doEmail) {
+        $summary = new DailySummaryService($db);
+        foreach ($summary->candidates($onlyUser) as $c) {
+            $uid  = $c['user_id'];
+            $tz   = $scanner->userTimezone($uid);
+            $date = DailySummaryService::dueDate($c['send_time'], $c['last_sent_on'], $tz, $nowUtc);
+            if ($date === null || !DailySummaryService::moduleActive($uid)) {
+                continue;
+            }
+            $tasks = $summary->collect($uid, $tz, $date);
+            if ($tasks['today_total'] + $tasks['overdue_total'] === 0) {
+                continue;
+            }
+            $clean = fn(array $titles) => implode('|', array_map(fn($t) => str_replace(['"', '|', "\r", "\n"], ["'", '/', ' ', ' '], $t), $titles));
+            printf("SUMMARY user=%d date=%s today=%d overdue=%d today_titles=\"%s\" overdue_titles=\"%s\"%s",
+                $uid, $date, $tasks['today_total'], $tasks['overdue_total'], $clean($tasks['today']), $clean($tasks['overdue']), PHP_EOL);
+            if ($dryRun || !$summary->claim($uid, $date)) {
+                continue;
+            }
+
+            [$subject, $body] = DailySummaryService::compose($date, $tasks);
+            $ok  = false;
+            $via = 'system';
+            $cfg = $userSmtp->configFor($uid);
+            if ($cfg !== null) {
+                $ok  = $userSmtp->send($cfg, $uid, $c['email'], $subject, UserSmtpService::htmlFromText($subject, $body), $body);
+                $via = $ok ? 'user' : 'system-fallback';
+            }
+            if (!$ok) {
+                try {
+                    $ok = (bool) $mailer->sendEmail($c['email'], $subject, $body, false);
+                } catch (Throwable $e) {
+                    LogService::warning('Résumé quotidien : échec courriel', ['owner' => $uid, 'error' => $e->getMessage()]);
+                }
+            }
+            if (!$ok) {
+                $summary->release($uid, $c['last_sent_on']);
+            }
+            printf("MAIL_SUMMARY user=%d via=%s ok=%d%s", $uid, $via, $ok ? 1 : 0, PHP_EOL);
+            $stats[$ok ? 'summary_sent' : 'summary_failed']++;
+        }
+    }
+
     // Purge : abonnement sans envoi réussi depuis 90 jours (en plus du 410 Gone)
     if ($doDisplay && !$dryRun) {
         $sql    = 'DELETE FROM push_subscriptions WHERE COALESCE(last_seen_at, created_at) < ?';
@@ -309,7 +357,7 @@ try {
     echo date('[Y-m-d H:i:s]') . " {$label}Terminé en {$elapsed}s — usagers: " . count($owners)
         . ", rappels: {$stats['due']}, courriels: {$stats['email_sent']} (échecs {$stats['email_failed']}), "
         . "push: {$stats['push_sent']} (échecs {$stats['push_failed']}), déjà envoyés: {$stats['skipped']}, "
-        . "abonnements purgés: {$stats['purged']}" . PHP_EOL;
+        . "abonnements purgés: {$stats['purged']}, résumés quotidiens: {$stats['summary_sent']} (échecs {$stats['summary_failed']})" . PHP_EOL;
     exit(0);
 
 } catch (Throwable $e) {

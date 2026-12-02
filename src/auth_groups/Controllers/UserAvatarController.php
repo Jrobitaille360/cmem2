@@ -95,6 +95,8 @@ class UserAvatarController {
             $user->phone = $userData['phone'];
             $user->date_of_birth = $userData['date_of_birth'];
             $user->location = $userData['location'];
+            $user->timezone = $userData['timezone'] ?? null;
+            $user->timezone_mode = $userData['timezone_mode'] ?? 'auto';
             $user->email_verified = $userData['email_verified'];
             if ($user->update()) {
                 LogService::info("Avatar utilisateur mis à jour", [

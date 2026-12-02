@@ -3,6 +3,7 @@
 namespace Assistant\Routing;
 
 use Assistant\Controllers\AssistantController;
+use Assistant\Controllers\DailySummaryController;
 use Assistant\Controllers\SmtpController;
 use AuthGroups\Routing\BaseRouteHandler;
 use AuthGroups\Utils\Response;
@@ -20,6 +21,7 @@ use AuthGroups\Utils\Response;
  *   GET             /assistant/usage
  *   GET|PUT|DELETE  /assistant/smtp                       (SMTP personnel, #252)
  *   POST            /assistant/smtp/test                  (sonde sans envoi, #253)
+ *   GET|PUT         /assistant/daily-summary              (résumé quotidien, API-09 #259)
  */
 class AssistantRouteHandler extends BaseRouteHandler
 {
@@ -66,6 +68,9 @@ class AssistantRouteHandler extends BaseRouteHandler
             $action === 'smtp' && $id === '' && $method === 'PUT'           => (new SmtpController())->put($userId),
             $action === 'smtp' && $id === '' && $method === 'DELETE'        => (new SmtpController())->delete($userId),
             $action === 'smtp' && $id === 'test' && $sub === '' && $method === 'POST' => (new SmtpController())->test($userId),
+
+            $action === 'daily-summary' && $id === '' && $method === 'GET' => (new DailySummaryController())->get($userId),
+            $action === 'daily-summary' && $id === '' && $method === 'PUT' => (new DailySummaryController())->put($userId),
 
             default => Response::error('Endpoint non trouvé', null, 404),
         };

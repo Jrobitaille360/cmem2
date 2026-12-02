@@ -38,9 +38,7 @@ class AssistantController
     /** true si l'usager a le module coché et activé ; sinon envoie 403 MODULE_NOT_AVAILABLE. */
     public function requireModule(int $userId): bool
     {
-        $available = (new ModuleGrantService())->isAvailable($userId, self::MODULE_KEY);
-        $row       = (new TenantModule())->findByOwnerAndKey($userId, self::MODULE_KEY);
-        $enabled   = $row !== null ? ((int) $row['enabled'] === 1) : CmemModules::isEnabledByDefault(self::MODULE_KEY);
+        [$available, $enabled] = self::moduleState($userId);
 
         if ($available && $enabled) {
             return true;
@@ -52,6 +50,18 @@ class AssistantController
             403
         );
         return false;
+    }
+
+    /**
+     * État du module pour un usager, sans réponse HTTP (garde des routes et du cron
+     * du résumé quotidien). @return array{0: bool, 1: bool} [coché, activé]
+     */
+    public static function moduleState(int $userId): array
+    {
+        $available = (new ModuleGrantService())->isAvailable($userId, self::MODULE_KEY);
+        $row       = (new TenantModule())->findByOwnerAndKey($userId, self::MODULE_KEY);
+        $enabled   = $row !== null ? ((int) $row['enabled'] === 1) : CmemModules::isEnabledByDefault(self::MODULE_KEY);
+        return [$available, $enabled];
     }
 
     // ------------------------------------------------------------------

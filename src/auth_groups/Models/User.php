@@ -32,6 +32,7 @@ class User extends BaseModel {
     public $location;
     /** Identifiant IANA (ex. Europe/Paris) — NULL = repli sur le fuseau du premier calendrier */
     public $timezone;
+    public $timezone_mode = 'auto';
     public $email_verified;
     public $last_login;
     public $created_at;
@@ -141,6 +142,7 @@ class User extends BaseModel {
                  date_of_birth = :date_of_birth,
                  location = :location,
                  timezone = :timezone,
+                 timezone_mode = :timezone_mode,
                  email_verified = :email_verified,
                  updated_at = CURRENT_TIMESTAMP
                  WHERE id = :id AND deleted_at IS NULL";
@@ -157,6 +159,7 @@ class User extends BaseModel {
         $stmt->bindParam(':date_of_birth', $this->date_of_birth);
         $stmt->bindParam(':location', $this->location);
         $stmt->bindParam(':timezone', $this->timezone);
+        $stmt->bindParam(':timezone_mode', $this->timezone_mode);
         $stmt->bindParam(':email_verified', $this->email_verified);
 
         return $stmt->execute();

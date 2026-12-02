@@ -25,6 +25,7 @@ php private/tests/test_app_links.php
 php private/tests/test_app_links_backfill.php
 php private/tests/test_assistant.php
 php private/tests/test_assistant_smtp.php
+php private/tests/test_assistant_daily_summary.php
 php private/tests/test_auth_otp.php
 php private/tests/test_auth_otp_send_failure.php
 php private/tests/test_auth_device_id.php

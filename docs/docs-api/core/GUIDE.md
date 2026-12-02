@@ -281,7 +281,7 @@ Réponse `200` :
 | POST | `/users/request-password-reset` | Non | Demander réinitialisation |
 | POST | `/users/reset-password` | Non | Nouveau mot de passe |
 | GET | `/users/me` | JWT | Profil courant |
-| PUT | `/users/me` | JWT | Modifier profil ; accepte `timezone` (identifiant IANA, `null` = repli) |
+| PUT | `/users/me` | JWT | Modifier profil ; accepte `timezone` (identifiant IANA, `null` = repli) et `timezone_mode` (`auto` \| `fixed`) |
 | DELETE | `/users/me` | JWT | Supprimer compte |
 | GET | `/users/me/apps` | JWT | Applications liées au compte (voir [Applications liées au compte](#applications-liées-au-compte)) |
 | DELETE | `/users/me/apps/{app_id}` | JWT | Délier une application et effacer ses données ; ne supprime jamais le compte |
@@ -353,6 +353,18 @@ donc pas déduire l'heure locale de l'usager au moment de l'envoi : échéances 
 fixées à 00:00 locales, et plage « ne pas déranger » (`quiet_from` / `quiet_to` de
 `/notifications/defaults` et `/notifications/devices`) évaluée dans ce fuseau. Ordre de priorité :
 `users.timezone` → fuseau du premier calendrier → `America/Montreal`.
+
+`timezone_mode` (`auto` par défaut, ou `fixed`) indique aux clients s'ils doivent synchroniser
+le fuseau de l'appareil (`auto`) ou garder un fuseau saisi par la personne (`fixed`). Le serveur
+ne fait rien de différent selon le mode : il le stocke pour que le choix vaille sur tous les
+appareils. Les deux champs peuvent être posés en une requête :
+
+```json
+PUT /users/me
+{ "timezone": "Europe/Paris", "timezone_mode": "fixed" }
+```
+
+Une autre valeur que `auto` ou `fixed` est refusée en `422`.
 
 ### Rôles utilisateur
 

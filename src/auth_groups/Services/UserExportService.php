@@ -22,7 +22,7 @@ class UserExportService
 
     private const PROFILE_COLUMNS = [
         'id', 'name', 'email', 'role', 'profile_image', 'bio', 'phone', 'date_of_birth', 'location',
-        'timezone', 'email_verified', 'access_status', 'last_login', 'created_at', 'updated_at',
+        'timezone', 'timezone_mode', 'email_verified', 'access_status', 'last_login', 'created_at', 'updated_at',
     ];
 
     /** Sections à portée d'application : section => [table, colonne propriétaire]. */

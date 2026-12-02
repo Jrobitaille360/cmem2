@@ -166,6 +166,30 @@ PUT /assistant/smtp
 | `SMTP_HOST_FORBIDDEN` | Adresse non autorisée |
 | `SMTP_SEND_FAILED` | Connexion correcte mais envoi du courriel de test refusé |
 
+## Résumé quotidien par courriel
+
+Avec le module `assistant`, la personne peut recevoir chaque jour la liste de ses tâches par
+courriel.
+
+```json
+PUT /assistant/daily-summary
+{ "enabled": true, "send_time": "06:30" }
+→ 200 { "data": { "enabled": true, "send_time": "06:30" } }
+```
+
+- `GET /assistant/daily-summary` renvoie `{ "enabled": false, "send_time": "07:00" }` tant que
+  rien n'a été réglé (jamais de 404). Un champ absent d'un `PUT` est conservé.
+- `send_time` : `HH:MM`, heure locale du compte (`users.timezone`, voir le guide core), à la minute.
+  Autre format → `422`.
+- Le résumé part **une fois par jour local**, entre `send_time` et `send_time` + 60 minutes.
+  Activer le résumé après cette fenêtre n'envoie rien avant le lendemain.
+- Contenu : tâches non terminées dues aujourd'hui, puis section « En retard » (20 au plus).
+  Aucune tâche : aucun courriel. Les tâches chiffrées apparaissent sous un titre générique.
+- Envoi par le SMTP personnel s'il est configuré, sinon par le SMTP de Journaux de Bord.
+- Aucun envoi si le module est retiré ou éteint, ou si les courriels de notification sont
+  coupés (`email_notifications_enabled`) ; la préférence est conservée.
+- Aucun appel à Claude : rien n'est imputé au budget IA.
+
 ## Codes d'erreur
 
 | HTTP | Code | Cause |
@@ -177,7 +201,7 @@ PUT /assistant/smtp
 | 404 | — | Conversation ou action inconnue, ou d'un autre usager |
 | 404 | `SMTP_NOT_CONFIGURED` | Aucun serveur SMTP personnel enregistré |
 | 409 | `ACTION_NOT_PENDING` | Action déjà confirmée ou refusée |
-| 422 | — | Message vide ou de plus de 4 000 caractères ; paramètres SMTP invalides |
+| 422 | — | Message vide ou de plus de 4 000 caractères ; paramètres SMTP ou du résumé quotidien invalides |
 | 422 | `SMTP_*` | Test SMTP en échec (voir « Serveur SMTP personnel ») |
 | 429 | `AI_BUDGET_EXCEEDED` | Budget IA atteint |
 | 429 | `SMTP_TEST_RATE_LIMITED` | Plus de 5 tests SMTP en 10 minutes |

@@ -498,7 +498,7 @@
         {
           "method": "GET",
           "path": "/users/me",
-          "description": "Obtenir son propre profil. Inclut timezone (identifiant IANA ou null si jamais renseigné).",
+          "description": "Obtenir son propre profil. Inclut timezone (identifiant IANA ou null si jamais renseigné) et timezone_mode ('auto' par défaut | 'fixed').",
           "response": "{ user: User object }"
         },
         {
@@ -509,7 +509,8 @@
             "name": "string (optional)",
             "email": "string (optional)",
             "bio": "string (optional)",
-            "timezone": "string|null (optional) - identifiant IANA (ex. Europe/Paris) ; null remet l'usager sur le repli (fuseau du premier calendrier, sinon America/Montreal). Utilisé par le cron push pour les échéances et la plage « ne pas déranger ». Valeur non reconnue → 422"
+            "timezone": "string|null (optional) - identifiant IANA (ex. Europe/Paris) ; null remet l'usager sur le repli (fuseau du premier calendrier, sinon America/Montreal). Utilisé par le cron push pour les échéances et la plage « ne pas déranger ». Valeur non reconnue → 422",
+            "timezone_mode": "string (optional) - 'auto' (le client synchronise le fuseau de l'appareil) | 'fixed' (fuseau saisi, le client ne l'écrase pas). Indicateur lu par les clients, sans effet côté serveur. Autre valeur → 422"
           },
           "response": "User object mis à jour"
         },

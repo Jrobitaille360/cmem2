@@ -9,6 +9,17 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Résumé quotidien par courriel du module Assistant (API-09, task #259, directive cmem_web #589) : `GET|PUT /assistant/daily-summary` `{ enabled, send_time "HH:MM" }` (défaut `{ false, "07:00" }`, `422` si format invalide). Le cron des rappels (`send_reminders.php`, canal courriel) envoie le résumé une fois par jour local du compte, entre `send_time` et `send_time` + 60 min : tâches non terminées dues ce jour-là, puis section « En retard » (20 au plus) ; rien si aucune tâche, titres des tâches chiffrées masqués, SMTP personnel puis repli système. Aucun envoi si le module est retiré ou éteint, ou si `email_notifications_enabled` est faux. Aucun appel au modèle. Aucune nouvelle ligne de crontab : le cron courriel existant (chaque minute) suffit.
+- `users.timezone_mode` (`auto` par défaut | `fixed`), exposé par `GET /users/me` et modifiable par `PUT /users/me` (`422` si autre valeur) : indicateur lu par les clients pour garder un fuseau saisi à la main, sans effet côté serveur (directive cmem_web #589). Inclus dans l'export des données.
+- Migration `docs/20261201_daily_summary_timezone_mode.sql` : `users.timezone_mode`, table `assistant_daily_summary`. Appliquée sur dev.
+- Docs : `docs/docs-api/assistant/` (GUIDE + JSON), `docs/docs-api/core/` (GUIDE + JSON). Tests : `test_assistant_daily_summary.php`, `test_user_timezone.php` (§ 9b).
+
+### Corrigé
+
+- `POST /users/avatar` effaçait `users.timezone` (champ non repris dans la mise à jour du profil) ; le fuseau et `timezone_mode` sont maintenant conservés.
+
 ## [2.29.0] — 2026-12-01
 
 ### Ajouté
