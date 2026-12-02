@@ -1,0 +1,22 @@
+{
+    "name": "AppWords",
+    "version": "1.0.0",
+    "description": "Listes de mots validés partagées par application (Wondloop « Mot du jour »), revérifiées sur Wiktionary",
+    "author": "CMEM Team",
+    "namespace": "AppWords",
+    "main_class": "AppWords\\AppWordsPlugin",
+    "min_cmem_version": "2.29.0",
+    "status": "active",
+    "dependencies": {
+        "cmem2_core": ">=2.29.0"
+    },
+    "routes": {
+        "prefix": "/apps",
+        "public_routes": [
+            "/apps/{app_id}/words"
+        ],
+        "auth_routes": [
+            "/apps/{app_id}/admin/words"
+        ]
+    }
+}

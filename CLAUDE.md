@@ -23,6 +23,7 @@ php private/tests/test_ai_summarize.php
 php private/tests/test_ai_budget.php
 php private/tests/test_app_links.php
 php private/tests/test_app_links_backfill.php
+php private/tests/test_app_words.php
 php private/tests/test_assistant.php
 php private/tests/test_assistant_smtp.php
 php private/tests/test_assistant_daily_summary.php
@@ -150,6 +151,7 @@ src/<module>/
 | `src/projets/` | `Projets\` | Project management — tasks, hierarchy, dependencies, JSON round-trip, .ics export |
 | `src/booking/` | `Booking\` | Public booking — host slot page, materialized zones, token-based cancellation |
 | `src/carte_ouverte/` | `CarteOuverte\` | Carte ouverte — public `/carte/couches` (provenance) and `/carte/fiche` (point × 5 "terrain" layers, MariaDB spatial + PHP point-in-polygon), CLI import per municipality, coordinates never logged |
+| `src/app_words/` | `AppWords\` | Shared validated word lists per app (Wondloop « Mot du jour ») — public `GET/POST /apps/{app}/words` (ETag/304, guest adds re-verified on Wiktionary, rate-limited), admin block/purge |
 | `src/pomo/` | `Pomo\` | Engagement waitlist and support forms |
 | `src/puzzle/` | `Puzzle\` | Collaborative puzzle with pick/drop mechanics |
 | `src/access/` | `Access\` | Approval-based access: account status, invitations, module grants, resource caps, AI budget, `/v2/access/status` |

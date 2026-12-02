@@ -1,0 +1,154 @@
+{
+  "api": {
+    "name": "App words API",
+    "version": "1.0.0",
+    "description": "Listes de mots validés partagées par application et par langue (Wondloop « Mot du jour »). Lecture publique cacheable (ETag), ajout ouvert aux invités et revérifié côté serveur sur Wiktionary, modération admin.",
+    "generated": "2026-12-02",
+    "base_url": "/apps/{app_id}",
+    "authentication": {
+      "types": ["NONE", "JWT"],
+      "description": "Lecture et ajout sans authentification (JWT facultatif à l'ajout : l'auteur est alors rattaché au compte). Routes /admin : JWT ADMINISTRATEUR ou SUPERADMINISTRATEUR."
+    },
+    "notes": [
+      "Applications dotées d'une liste : xmgame (langues fr, en). Toute autre app_id → 404.",
+      "Mot normalisé : NFD + retrait des diacritiques + majuscules, ligatures œ → OE et æ → AE. Forme acceptée : ^[A-Z]{5,7}$.",
+      "Vérification Wiktionary (https://{lang}.wiktionary.org/w/api.php) : opensearch puis prop=categories, mêmes règles et catégories que le client Wondloop (src/games/motdujour/dictionary.ts). Un mot n'est jamais ajouté sur la seule parole du client.",
+      "Limite de débit des nouvelles vérifications (mot absent de la liste) : 20 par heure par device_id + IP, 100 par heure par IP. Un mot déjà présent répond 200 sans compter.",
+      "Un mot retiré par un admin reste bloqué (422 WORD_REMOVED) tant qu'il n'est pas effacé (DELETE ?purge=1).",
+      "Environnement de test : https://dev-cmem2.journauxdebord.com (liste distincte de la production)."
+    ]
+  },
+  "endpoints": {
+    "public": {
+      "description": "Routes publiques (invités compris)",
+      "base_path": "/apps/{app_id}",
+      "auth_required": false,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/apps/{app_id}/words",
+          "description": "Liste des mots validés d'une langue, triée. Revalidation par ETag : envoyer If-None-Match avec l'ETag reçu → 304 sans corps si la liste n'a pas changé.",
+          "query_params": {
+            "lang": "string, requis — fr | en"
+          },
+          "request_headers": {
+            "If-None-Match": "optionnel — ETag d'une réponse précédente"
+          },
+          "response_success": {
+            "http_status": 200,
+            "headers": {
+              "ETag": "\"<sha1>\"",
+              "Cache-Control": "public, no-cache",
+              "Access-Control-Expose-Headers": "ETag"
+            },
+            "body": {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "lang": "fr",
+                "words": ["ECOLE", "LAPIN"],
+                "updated_at": "2026-12-02T22:10:00Z"
+              }
+            }
+          },
+          "fields": {
+            "lang": "string — langue demandée",
+            "words": "string[] — mots ^[A-Z]{5,7}$, triés",
+            "updated_at": "string|null — ISO 8601 UTC, dernière modification de la liste (ajout ou retrait) ; null si vide"
+          },
+          "response_errors": [
+            { "http_status": 304, "description": "If-None-Match égal à l'ETag courant — corps vide" },
+            { "http_status": 404, "description": "Application sans liste de mots" },
+            { "http_status": 422, "errors": { "error": "INVALID_LANG" }, "description": "lang absente ou hors fr | en" }
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/apps/{app_id}/words",
+          "description": "Propose un mot. Normalisé puis revérifié sur Wiktionary avant l'ajout. Ouvert aux invités ; un JWT valide rattache l'ajout au compte.",
+          "request_headers": {
+            "X-App-Id": "xmgame (recommandé)",
+            "Authorization": "optionnel — Bearer <JWT> ; un JWT invalide ou expiré → 401"
+          },
+          "request_body": {
+            "lang": "string, requis — fr | en",
+            "word": "string, requis — mot tel que saisi (casse et accents libres)",
+            "device_id": "string, recommandé — UUID de l'appareil (même valeur que pour /auth/send-code), sert à la limite de débit et à la traçabilité"
+          },
+          "example_request": { "lang": "fr", "word": "Lapin", "device_id": "3f2b9c1e-8a4d-4e7f-9b21-6c0d5e4a7f10" },
+          "response_success": {
+            "http_status": 201,
+            "body": { "success": true, "message": "Mot ajouté", "data": { "lang": "fr", "word": "LAPIN" } },
+            "notes": "200 « Mot déjà présent » si le mot est déjà dans la liste (aucun appel à Wiktionary, ne compte pas dans la limite)."
+          },
+          "response_errors": [
+            { "http_status": 401, "description": "JWT fourni mais invalide ou expiré" },
+            { "http_status": 404, "description": "Application sans liste de mots" },
+            { "http_status": 422, "errors": { "error": "INVALID_LANG" }, "description": "lang absente ou hors fr | en" },
+            { "http_status": 422, "errors": { "error": "INVALID_WORD" }, "description": "Mot absent ou hors ^[A-Z]{5,7}$ après normalisation" },
+            { "http_status": 422, "errors": { "device_id": "device_id doit être un UUID valide (format 8-4-4-4-12)." }, "description": "device_id fourni mais non-UUID" },
+            { "http_status": 422, "errors": { "error": "WORD_NOT_FOUND" }, "description": "Pas un mot de cette langue selon Wiktionary (ex. CHIEN en anglais, nom propre LONDON)" },
+            { "http_status": 422, "errors": { "error": "WORD_REMOVED" }, "description": "Mot retiré de la liste par un administrateur" },
+            { "http_status": 429, "errors": { "error": "RATE_LIMITED" }, "description": "Limite de débit atteinte — en-tête Retry-After: 3600" },
+            { "http_status": 503, "errors": { "error": "DICTIONARY_UNAVAILABLE" }, "description": "Wiktionary injoignable, en 429 ou en erreur — en-tête Retry-After: 60 ; le mot n'est pas ajouté" }
+          ]
+        }
+      ]
+    },
+    "admin": {
+      "description": "Modération",
+      "base_path": "/apps/{app_id}/admin",
+      "auth_required": true,
+      "roles": ["ADMINISTRATEUR", "SUPERADMINISTRATEUR"],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/apps/{app_id}/admin/words",
+          "description": "Toutes les lignes d'une langue (actives et retirées) avec l'auteur et les dates.",
+          "query_params": { "lang": "string, requis — fr | en" },
+          "response_success": {
+            "http_status": 200,
+            "body": {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "lang": "fr",
+                "words": [
+                  {
+                    "word": "LAPIN",
+                    "added_by_device_id": "3f2b9c1e-8a4d-4e7f-9b21-6c0d5e4a7f10",
+                    "added_by_user_id": null,
+                    "created_at": "2026-12-02T22:10:00Z",
+                    "removed_at": null,
+                    "removed_by_user_id": null
+                  }
+                ]
+              }
+            }
+          },
+          "response_errors": [
+            { "http_status": 401, "description": "Sans JWT ou JWT invalide" },
+            { "http_status": 403, "description": "Rôle non administrateur" },
+            { "http_status": 422, "errors": { "error": "INVALID_LANG" } }
+          ]
+        },
+        {
+          "method": "DELETE",
+          "path": "/apps/{app_id}/admin/words/{lang}/{word}",
+          "description": "Retire un mot de la liste publique et le bloque (un nouvel ajout répond 422 WORD_REMOVED). Avec ?purge=1 : efface la ligne, le mot peut alors être proposé de nouveau. {word} est normalisé (lapin = LAPIN).",
+          "query_params": { "purge": "optionnel — 1 | true" },
+          "response_success": {
+            "http_status": 200,
+            "body": { "success": true, "message": "Mot retiré", "data": { "lang": "fr", "word": "LAPIN", "purged": false } }
+          },
+          "response_errors": [
+            { "http_status": 401, "description": "Sans JWT ou JWT invalide" },
+            { "http_status": 403, "description": "Rôle non administrateur" },
+            { "http_status": 404, "errors": { "error": "WORD_NOT_IN_LIST" }, "description": "Mot absent de la liste" },
+            { "http_status": 422, "errors": { "error": "INVALID_LANG" } }
+          ]
+        }
+      ]
+    }
+  }
+}
