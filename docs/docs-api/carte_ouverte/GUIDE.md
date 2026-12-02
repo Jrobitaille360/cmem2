@@ -72,6 +72,10 @@ objets importés. Un point voisin de la municipalité mais hors de ses limites p
 `statut: ok` avec `dedans: false` au lieu de `indisponible`. Fournir la limite officielle
 lève l'ambiguïté.
 
+Mascouche (`64015`) est importée avec sa limite officielle (Découpages administratifs SDA,
+MRNF, V2026-11, CC-BY 4.0) depuis le 2026-12-02 : hors de cette limite, les 5 couches sont
+`indisponible`.
+
 ## Import des données
 
 Les fichiers arrivent par SFTP, hors dépôt, puis :
