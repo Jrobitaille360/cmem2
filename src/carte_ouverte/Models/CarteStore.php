@@ -145,6 +145,28 @@ class CarteStore
         ], $rows);
     }
 
+    /** Couches de services ayant au moins un établissement importé. */
+    public function servicesDisponibles(): array
+    {
+        return $this->db->query('SELECT DISTINCT couche_id FROM carte_services')->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /** Établissements d'une couche de services dans un rectangle [minLon, minLat, maxLon, maxLat]. */
+    public function servicesDans(string $couche, array $bbox): array
+    {
+        [$x1, $y1, $x2, $y2] = $bbox;
+        $st = $this->db->prepare(
+            'SELECT cat, langue, nom, adresse, lon, lat FROM carte_services
+              WHERE couche_id = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?'
+        );
+        $st->execute([$couche, $y1, $y2, $x1, $x2]);
+        return array_map(function (array $r): array {
+            $r['lon'] = (float) $r['lon'];
+            $r['lat'] = (float) $r['lat'];
+            return $r;
+        }, $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     private function decode(array $rows): array
     {
         return array_map(fn (array $r) => [

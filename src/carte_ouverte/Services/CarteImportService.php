@@ -60,6 +60,9 @@ class CarteImportService
             if ($id === '') {
                 throw new \RuntimeException('Couche sans id dans couches.json');
             }
+            if (in_array($id, CarteFicheService::COUCHES_SERVICES, true)) {
+                continue; // services : tout le Québec, importés par importerServices()
+            }
             $fichier = (string) ($c['fichier'] ?? '');
             if (!str_ends_with($fichier, '.geojson')) {
                 continue; // couche non géographique ici (ex. rôle en PMTiles)
@@ -113,15 +116,6 @@ class CarteImportService
                 )->execute([$code, $wkt]);
             }
 
-            $upCouche = $this->db->prepare(
-                'INSERT INTO carte_couches
-                    (id, titre, producteur, source, licence, licence_url, millesime, date_donnee, date_ingestion, lien_officiel, ordre)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE titre = VALUES(titre), producteur = VALUES(producteur), source = VALUES(source),
-                    licence = VALUES(licence), licence_url = VALUES(licence_url), millesime = VALUES(millesime),
-                    date_donnee = VALUES(date_donnee), date_ingestion = VALUES(date_ingestion),
-                    lien_officiel = VALUES(lien_officiel), ordre = VALUES(ordre)'
-            );
             $couverture = $this->db->prepare(
                 'INSERT INTO carte_couche_municipalite (couche_id, municipalite, nb_objets, date_ingestion) VALUES (?, ?, ?, ?)'
             );
@@ -129,13 +123,11 @@ class CarteImportService
             $bilan = [];
             foreach ($manifest['couches'] as $ordre => $c) {
                 $id = (string) $c['id'];
-                $upCouche->execute([
-                    $id, (string) ($c['titre'] ?? $id), $c['producteur'] ?? null, $c['source'] ?? null,
-                    $c['licence'] ?? null, $c['licence_url'] ?? null,
-                    isset($c['millesime']) ? (int) $c['millesime'] : null,
-                    $c['date_donnee'] ?? null, $c['date_ingestion'] ?? null, $c['lien_officiel'] ?? null, $ordre,
-                ]);
+                $this->upsertCouche($id, $c, $ordre);
 
+                if (in_array($id, CarteFicheService::COUCHES_SERVICES, true)) {
+                    continue; // provenance seulement : aucun objet ni couverture municipale
+                }
                 if (!array_key_exists($id, $collections)) {
                     // Couche non géographique : couverte, sans objets.
                     $couverture->execute([$id, $code, null, $c['date_ingestion'] ?? null]);
@@ -157,6 +149,104 @@ class CarteImportService
             $this->db->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Import des couches de services (tout le Québec) depuis couches.json + services_*.geojson
+     * (carte_ouverte/scripts/services.sh) — directive #613.
+     *
+     * Chaque couche présente est remplacée en entier (transaction) ; un fichier absent laisse
+     * la couche telle quelle.
+     *
+     * @return array<string,int> établissements importés par couche
+     */
+    public function importerServices(string $dir): array
+    {
+        $dir = rtrim($dir, '/\\');
+        $manifest = json_decode((string) @file_get_contents("{$dir}/couches.json"), true);
+        if (!is_array($manifest['couches'] ?? null)) {
+            throw new \RuntimeException("couches.json absent ou invalide dans {$dir}");
+        }
+
+        // 1. Lecture et validation (avant toute écriture).
+        $lots = [];
+        foreach ($manifest['couches'] as $ordre => $c) {
+            $id = (string) ($c['id'] ?? '');
+            if (!in_array($id, CarteFicheService::COUCHES_SERVICES, true)) {
+                continue;
+            }
+            $fichier = basename((string) ($c['fichier'] ?? ''));
+            $path = "{$dir}/{$fichier}";
+            if ($fichier === '' || !file_exists($path)) {
+                ($this->out)("  {$id} : {$fichier} absent → couche inchangée");
+                continue;
+            }
+            $fc = json_decode((string) file_get_contents($path), true);
+            if (($fc['type'] ?? '') !== 'FeatureCollection' || !is_array($fc['features'] ?? null)) {
+                throw new \RuntimeException("{$fichier} : FeatureCollection attendue");
+            }
+            $lignes = [];
+            foreach ($fc['features'] as $i => $f) {
+                $g = $f['geometry'] ?? null;
+                $p = $f['properties'] ?? [];
+                if (($g['type'] ?? '') !== 'Point' || !is_numeric($g['coordinates'][0] ?? null) || !is_numeric($g['coordinates'][1] ?? null)
+                    || (string) ($p['cat'] ?? '') === '' || (string) ($p['nom'] ?? '') === '') {
+                    throw new \RuntimeException("{$fichier} : objet {$i} invalide (Point, cat et nom requis)");
+                }
+                $langue = $id === 'ecoles' ? (($p['langue'] ?? null) !== null ? (string) $p['langue'] : null) : null;
+                $lignes[] = [
+                    $id, isset($p['id']) ? (string) $p['id'] : null, (string) $p['cat'], $langue, (string) $p['nom'],
+                    isset($p['adresse']) && $p['adresse'] !== '' ? (string) $p['adresse'] : null,
+                    (float) $g['coordinates'][0], (float) $g['coordinates'][1],
+                ];
+            }
+            $lots[$id] = ['c' => $c, 'ordre' => $ordre, 'lignes' => $lignes];
+        }
+        if ($lots === []) {
+            throw new \RuntimeException('Aucune couche de services (' . implode(', ', CarteFicheService::COUCHES_SERVICES) . ") dans {$dir}");
+        }
+
+        // 2. Écriture transactionnelle : provenance + remplacement complet.
+        $this->db->beginTransaction();
+        try {
+            $bilan = [];
+            foreach ($lots as $id => ['c' => $c, 'ordre' => $ordre, 'lignes' => $lignes]) {
+                $this->upsertCouche($id, $c, $ordre);
+                $this->db->prepare('DELETE FROM carte_services WHERE couche_id = ?')->execute([$id]);
+                foreach (array_chunk($lignes, self::BATCH) as $lot) {
+                    $this->db->prepare(
+                        'INSERT INTO carte_services (couche_id, ext_id, cat, langue, nom, adresse, lon, lat) VALUES '
+                        . implode(',', array_fill(0, count($lot), '(?, ?, ?, ?, ?, ?, ?, ?)'))
+                    )->execute(array_merge(...$lot));
+                }
+                $bilan[$id] = count($lignes);
+                ($this->out)("  {$id} : {$bilan[$id]} établissement(s)");
+            }
+            $this->db->commit();
+            return $bilan;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Provenance d'une couche (entrée de couches.json), créée ou mise à jour. */
+    private function upsertCouche(string $id, array $c, int $ordre): void
+    {
+        $this->db->prepare(
+            'INSERT INTO carte_couches
+                (id, titre, producteur, source, licence, licence_url, millesime, date_donnee, date_ingestion, lien_officiel, ordre)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE titre = VALUES(titre), producteur = VALUES(producteur), source = VALUES(source),
+                licence = VALUES(licence), licence_url = VALUES(licence_url), millesime = VALUES(millesime),
+                date_donnee = VALUES(date_donnee), date_ingestion = VALUES(date_ingestion),
+                lien_officiel = VALUES(lien_officiel), ordre = VALUES(ordre)'
+        )->execute([
+            $id, (string) ($c['titre'] ?? $id), $c['producteur'] ?? null, $c['source'] ?? null,
+            $c['licence'] ?? null, $c['licence_url'] ?? null,
+            isset($c['millesime']) ? (int) $c['millesime'] : null,
+            $c['date_donnee'] ?? null, $c['date_ingestion'] ?? null, $c['lien_officiel'] ?? null, $ordre,
+        ]);
     }
 
     private function insererObjets(string $couche, string $code, array $features): int

@@ -1,12 +1,14 @@
 {
   "api": {
     "name": "Carte ouverte API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Croisement d'un point WGS84 avec les couches de données ouvertes du Québec (fiche « terrain » de carte_ouverte) et provenance des couches. Routes publiques, sans authentification, rate-limitées par IP.",
-    "generated": "2026-12-02",
+    "generated": "2026-12-03",
     "base_url": "/carte",
     "authentication": {
-      "types": ["NONE"],
+      "types": [
+        "NONE"
+      ],
       "description": "Aucune authentification. Rate-limit par IP : 60 requêtes / minute par route (429 RATE_LIMITED)."
     },
     "notes": [
@@ -15,7 +17,8 @@
       "Unité d'évaluation, jamais le lot cadastral : aucune donnée cadastrale ni nominative n'est stockée.",
       "Données importées par municipalité par la commande CLI src/carte_ouverte/cli/import_couches.php (GeoJSON WGS84 produits par carte_ouverte/scripts/couches_terrain.sh). Ré-import = remplacement complet de la municipalité.",
       "Municipalité sans limite officielle importée (limite_{code}.geojson absent) : l'emprise est le rectangle englobant ses objets. Un point près de la municipalité mais hors de ses limites peut alors recevoir statut ok (dedans false) au lieu de indisponible.",
-      "Réponses cacheables : Cache-Control public, max-age=3600 (/carte/couches) et max-age=86400 (/carte/fiche)."
+      "Réponses cacheables : Cache-Control public, max-age=3600 (/carte/couches) et max-age=86400 (/carte/fiche).",
+      "Services à proximité (phase 5, directive #613) : couches ecoles, sante et epiceries pour tout le Québec, indépendantes des municipalités importées. Import CLI --services (remplacement complet par couche). Épiceries : OpenStreetMap, licence ODbL 1.0 (base dérivée)."
     ]
   },
   "endpoints": {
@@ -30,7 +33,9 @@
           "description": "Couches disponibles et leur provenance (exigence CC-BY), dans l'ordre de couches.json, avec les codes des municipalités couvertes.",
           "response_success": {
             "http_status": 200,
-            "headers": { "Cache-Control": "public, max-age=3600" },
+            "headers": {
+              "Cache-Control": "public, max-age=3600"
+            },
             "body": {
               "success": true,
               "message": "OK",
@@ -47,14 +52,16 @@
                     "date_donnee": "2026-05-01",
                     "date_ingestion": "2026-12-01",
                     "lien_officiel": "https://www.donneesquebec.ca/recherche/dataset/zone-agricole-transposee",
-                    "municipalites": ["64015"]
+                    "municipalites": [
+                      "64015"
+                    ]
                   }
                 ]
               }
             }
           },
           "fields": {
-            "id": "string — identifiant de couche (role, zone_agricole, zones_inondables, milieux_humides, feux_foret, internet)",
+            "id": "string — identifiant de couche (role, zone_agricole, zones_inondables, milieux_humides, feux_foret, internet, ecoles, sante, epiceries)",
             "titre": "string",
             "producteur": "string|null",
             "source": "string|null",
@@ -64,7 +71,7 @@
             "date_donnee": "date YYYY-MM-DD|null — date de la donnée source",
             "date_ingestion": "date YYYY-MM-DD|null — date de production du fichier importé",
             "lien_officiel": "string|null — page officielle du jeu de données",
-            "municipalites": "string[] — codes géographiques MAMH couverts"
+            "municipalites": "string[] — codes géographiques MAMH couverts ; [] pour ecoles, sante et epiceries (tout le Québec)"
           },
           "errors": {
             "429": "RATE_LIMITED"
@@ -73,7 +80,7 @@
         {
           "method": "GET",
           "path": "/carte/fiche",
-          "description": "Croise un point WGS84 avec les 5 couches « terrain ». Chaque couche porte statut ok ou indisponible (donnée absente pour cette municipalité, ou erreur) ; une couche indisponible n'empêche pas les autres. Point hors de toute municipalité importée : 200, les 5 couches indisponible.",
+          "description": "Croise un point WGS84 avec les 5 couches « terrain » et cherche les services à proximité (ecoles, sante, epiceries). Chaque couche porte statut ok ou indisponible (donnée absente pour cette municipalité ou jamais importée, ou erreur) ; une couche indisponible n'empêche pas les autres. Point hors de toute municipalité importée : 200, les 5 couches « terrain » indisponible ; les services restent calculés pour tout le Québec.",
           "query": {
             "lon": "number (requis) — longitude WGS84, dans l'emprise du Québec (-79.8 à -57.0)",
             "lat": "number (requis) — latitude WGS84, dans l'emprise du Québec (44.9 à 62.7)"
@@ -83,28 +90,111 @@
             "zones_inondables": "point dans polygone → { dedans: bool, zones: [{ description, no_rapport, nm_rapport, date_rapport }] } — dédoublonnée, grand courant d'abord",
             "milieux_humides": "point dans polygone → { dedans: bool, milieux: [{ classe, confiance }] } — dédoublonnée",
             "feux_foret": "point dans polygone → { classe: 1..5 | null } — classe maximale ; null si aucune",
-            "internet": "pseudo-logement le plus proche à 500 m au plus (haversine, rayon 6 371 008,8 m) → { proche: { c, f, s, m, distance_m } | null } — c combiné, f filaire, s sans fil fixe (codes de seuil DNLB, chaîne vide = aucun), m LTE 0/1, distance_m arrondie au mètre"
+            "internet": "pseudo-logement le plus proche à 500 m au plus (haversine, rayon 6 371 008,8 m) → { proche: { c, f, s, m, distance_m } | null } — c combiné, f filaire, s sans fil fixe (codes de seuil DNLB, chaîne vide = aucun), m LTE 0/1, distance_m arrondie au mètre",
+            "ecoles": "→ { proches: [{ cat: primaire|secondaire, langue: fr|en, nom, adresse|null, distance_m }] } — pour chaque couple (cat, langue), l'établissement le plus proche à 50 km au plus (haversine, rayon 6 371 008,8 m, distance_m entier) ; couple sans établissement à 50 km absent ; aucun → proches []; ordre non garanti",
+            "sante": "→ { proches: [{ cat: urgence|clsc, nom, adresse|null, distance_m }] } — pour chaque couple (cat, langue), l'établissement le plus proche à 50 km au plus (haversine, rayon 6 371 008,8 m, distance_m entier) ; couple sans établissement à 50 km absent ; aucun → proches []; ordre non garanti",
+            "epiceries": "→ { proches: [{ cat: epicerie, nom, adresse|null, distance_m }] } — pour chaque couple (cat, langue), l'établissement le plus proche à 50 km au plus (haversine, rayon 6 371 008,8 m, distance_m entier) ; couple sans établissement à 50 km absent ; aucun → proches []; ordre non garanti"
           },
           "response_success": {
             "http_status": 200,
-            "headers": { "Cache-Control": "public, max-age=86400" },
+            "headers": {
+              "Cache-Control": "public, max-age=86400"
+            },
             "body": {
               "success": true,
               "message": "OK",
               "data": {
-                "point": { "lon": -73.6652132330845, "lat": 45.7334062186953 },
+                "point": {
+                  "lon": -73.6652132330845,
+                  "lat": 45.7334062186953
+                },
                 "couches": {
-                  "zone_agricole": { "statut": "ok", "dedans": false },
-                  "zones_inondables": { "statut": "ok", "dedans": false, "zones": [] },
-                  "milieux_humides": { "statut": "ok", "dedans": false, "milieux": [] },
-                  "feux_foret": { "statut": "ok", "classe": null },
-                  "internet": { "statut": "ok", "proche": { "c": "50_10", "f": "50_10", "s": "50_10", "m": 1, "distance_m": 18 } }
+                  "zone_agricole": {
+                    "statut": "ok",
+                    "dedans": false
+                  },
+                  "zones_inondables": {
+                    "statut": "ok",
+                    "dedans": false,
+                    "zones": []
+                  },
+                  "milieux_humides": {
+                    "statut": "ok",
+                    "dedans": false,
+                    "milieux": []
+                  },
+                  "feux_foret": {
+                    "statut": "ok",
+                    "classe": null
+                  },
+                  "internet": {
+                    "statut": "ok",
+                    "proche": {
+                      "c": "50_10",
+                      "f": "50_10",
+                      "s": "50_10",
+                      "m": 1,
+                      "distance_m": 18
+                    }
+                  },
+                  "ecoles": {
+                    "statut": "ok",
+                    "proches": [
+                      {
+                        "cat": "primaire",
+                        "langue": "en",
+                        "nom": "École primaire Pinewood",
+                        "adresse": null,
+                        "distance_m": 940
+                      },
+                      {
+                        "cat": "primaire",
+                        "langue": "fr",
+                        "nom": "École des Hauts-Bois",
+                        "adresse": "99, rue Napoléon, Mascouche",
+                        "distance_m": 945
+                      }
+                    ]
+                  },
+                  "sante": {
+                    "statut": "ok",
+                    "proches": [
+                      {
+                        "cat": "clsc",
+                        "nom": "CLSC DE LA PINIÈRE",
+                        "adresse": null,
+                        "distance_m": 1985
+                      },
+                      {
+                        "cat": "urgence",
+                        "nom": "HÔPITAL PIERRE-LE GARDEUR",
+                        "adresse": "911, montée des Pionniers, Terrebonne",
+                        "distance_m": 11970
+                      }
+                    ]
+                  },
+                  "epiceries": {
+                    "statut": "ok",
+                    "proches": [
+                      {
+                        "cat": "epicerie",
+                        "nom": "Maxi",
+                        "adresse": "2260 Chemin Gascon, Terrebonne",
+                        "distance_m": 1029
+                      }
+                    ]
+                  }
                 }
               }
             }
           },
           "response_unavailable_layer": {
-            "feux_foret": { "statut": "indisponible" }
+            "feux_foret": {
+              "statut": "indisponible"
+            },
+            "epiceries": {
+              "statut": "indisponible"
+            }
           },
           "errors": {
             "422": "Coordonnées invalides — errors.lon / errors.lat (absent ou non numérique) ou errors.point (hors de l'emprise du Québec)",
@@ -120,8 +210,10 @@
     "files": {
       "couches.json": "provenance ; champ fichier par couche (non exposé par l'API)",
       "{couche}_{code}.geojson": "FeatureCollection WGS84 (RFC 7946) par couche ; fichier absent = couche indisponible pour la municipalité",
-      "limite_{code}.geojson": "facultatif — limite officielle de la municipalité (Polygon/MultiPolygon) ; sinon rectangle englobant"
+      "limite_{code}.geojson": "facultatif — limite officielle de la municipalité (Polygon/MultiPolygon) ; sinon rectangle englobant",
+      "services_{ecoles,sante,epiceries}.geojson": "Points WGS84 pour tout le Québec (propriétés id, cat, nom, adresse, langue pour les écoles), avec leurs entrées dans couches.json ; importés par --services seulement (l'import municipal les ignore)"
     },
-    "behaviour": "Transaction : suppression de la municipalité (cascade sur ses objets et sa couverture) puis réimport. Aucun traitement géo lourd côté serveur (reprojection, découpage et simplification faits en amont)."
+    "behaviour": "Transaction : suppression de la municipalité (cascade sur ses objets et sa couverture) puis réimport. Aucun traitement géo lourd côté serveur (reprojection, découpage et simplification faits en amont). --services : chaque couche de services présente est remplacée en entier (transaction) ; fichier absent = couche inchangée.",
+    "services": "php src/carte_ouverte/cli/import_couches.php --services --dir=<dossier>"
   }
 }

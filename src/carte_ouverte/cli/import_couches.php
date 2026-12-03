@@ -5,6 +5,9 @@
  * Usage :
  *   php src/carte_ouverte/cli/import_couches.php --municipalite=64015 --dir=/chemin/vers/donnees
  *   php src/carte_ouverte/cli/import_couches.php --supprimer=64015
+ *   php src/carte_ouverte/cli/import_couches.php --services --dir=/chemin/vers/donnees
+ *     (écoles, santé, épiceries pour tout le Québec : couches.json + services_*.geojson,
+ *      chaque couche présente est remplacée en entier — directive #613)
  *
  * Ré-exécutable : la municipalité est remplacée en entier (transaction).
  * Les fichiers arrivent par SFTP, hors dépôt ; aucun traitement géo lourd ici
@@ -23,7 +26,7 @@ require_once dirname(__DIR__) . '/autoloader.php';
 
 use CarteOuverte\Services\CarteImportService;
 
-$opts = getopt('', ['municipalite:', 'dir:', 'supprimer:']);
+$opts = getopt('', ['municipalite:', 'dir:', 'supprimer:', 'services']);
 $say  = function (string $l): void {
     fwrite(STDOUT, $l . PHP_EOL);
 };
@@ -40,10 +43,23 @@ try {
         exit(0);
     }
 
+    $dir = (string) ($opts['dir'] ?? '');
+
+    if (isset($opts['services'])) {
+        if ($dir === '' || !is_dir($dir)) {
+            fwrite(STDERR, "Usage : --services --dir=<dossier>\n");
+            exit(2);
+        }
+        $t0 = microtime(true);
+        $say("Import des services (tout le Québec) depuis {$dir}");
+        $service->importerServices($dir);
+        $say(sprintf('Terminé en %.1f s', microtime(true) - $t0));
+        exit(0);
+    }
+
     $code = (string) ($opts['municipalite'] ?? '');
-    $dir  = (string) ($opts['dir'] ?? '');
     if (!CarteImportService::codeValide($code) || $dir === '' || !is_dir($dir)) {
-        fwrite(STDERR, "Usage : --municipalite=<code> --dir=<dossier>  |  --supprimer=<code>\n");
+        fwrite(STDERR, "Usage : --municipalite=<code> --dir=<dossier>  |  --supprimer=<code>  |  --services --dir=<dossier>\n");
         exit(2);
     }
 

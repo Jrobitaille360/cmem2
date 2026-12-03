@@ -6,7 +6,8 @@ use AuthGroups\Services\LogService;
 use CarteOuverte\Models\CarteStore;
 
 /**
- * Fiche « terrain » : croise un point WGS84 avec les 5 couches.
+ * Fiche « terrain » : croise un point WGS84 avec les 5 couches « terrain » (par municipalité)
+ * et cherche les services à proximité (écoles, santé, épiceries ; tout le Québec, #613).
  *
  * Résultats bruts par couche (les libellés restent côté front). Chaque couche porte
  * `statut` = ok | indisponible ; une couche en échec n'empêche pas les autres.
@@ -15,6 +16,12 @@ use CarteOuverte\Models\CarteStore;
 class CarteFicheService
 {
     public const COUCHES_TERRAIN = ['zone_agricole', 'zones_inondables', 'milieux_humides', 'feux_foret', 'internet'];
+
+    /** Couches de services à proximité (tout le Québec, hors municipalités) — directive #613. */
+    public const COUCHES_SERVICES = ['ecoles', 'sante', 'epiceries'];
+
+    /** Rayon de recherche des services, en mètres. */
+    public const RAYON_SERVICES_M = 50000;
 
     /** Rayon de recherche du pseudo-logement le plus proche (DNLB), en mètres. */
     public const RAYON_INTERNET_M = 500;
@@ -60,7 +67,58 @@ class CarteFicheService
             }
         }
 
+        try {
+            $services = $this->store->servicesDisponibles();
+        } catch (\Throwable $e) {
+            $this->logErreur('services', $e);
+            $services = [];
+        }
+        foreach (self::COUCHES_SERVICES as $id) {
+            if (!in_array($id, $services, true)) {
+                $couches[$id] = ['statut' => 'indisponible'];
+                continue;
+            }
+            try {
+                $couches[$id] = ['statut' => 'ok', 'proches' => $this->proches($id, $lon, $lat)];
+            } catch (\Throwable $e) {
+                $this->logErreur($id, $e);
+                $couches[$id] = ['statut' => 'indisponible'];
+            }
+        }
+
         return ['point' => ['lon' => $lon, 'lat' => $lat], 'couches' => $couches];
+    }
+
+    /** Établissement le plus proche par couple (cat, langue), à moins de 50 km (haversine). */
+    private function proches(string $id, float $lon, float $lat): array
+    {
+        $plus = [];
+        foreach ($this->store->servicesDans($id, self::rectangleAutour($lon, $lat, self::RAYON_SERVICES_M)) as $s) {
+            $d = self::distanceM($lon, $lat, $s['lon'], $s['lat']);
+            $cle = $s['cat'] . '|' . ($s['langue'] ?? '');
+            if ($d <= self::RAYON_SERVICES_M && (!isset($plus[$cle]) || $d < $plus[$cle]['d'])) {
+                $plus[$cle] = ['d' => $d, 's' => $s];
+            }
+        }
+        ksort($plus);
+
+        $proches = [];
+        foreach ($plus as ['d' => $d, 's' => $s]) {
+            $p = ['cat' => $s['cat']];
+            if ($id === 'ecoles') {
+                $p['langue'] = $s['langue'];
+            }
+            $proches[] = $p + ['nom' => $s['nom'], 'adresse' => $s['adresse'], 'distance_m' => (int) round($d)];
+        }
+        return $proches;
+    }
+
+    /** Rectangle englobant le cercle de rayon $m autour du point (marge de 1 %). */
+    private static function rectangleAutour(float $lon, float $lat, float $m): array
+    {
+        $dLat = rad2deg($m / self::RAYON_TERRE_M) * 1.01;
+        $dLon = $dLat / max(cos(deg2rad($lat)), 1e-6);
+        return [$lon - $dLon, $lat - $dLat, $lon + $dLon, $lat + $dLat];
     }
 
     private function croiser(string $id, array $municipalites, float $lon, float $lat): array
@@ -126,10 +184,7 @@ class CarteFicheService
 
     private function internet(array $municipalites, float $lon, float $lat): ?array
     {
-        // Rectangle englobant le cercle de 500 m (marge de 1 %).
-        $dLat = rad2deg(self::RAYON_INTERNET_M / self::RAYON_TERRE_M) * 1.01;
-        $dLon = $dLat / max(cos(deg2rad($lat)), 1e-6);
-        $bbox = [$lon - $dLon, $lat - $dLat, $lon + $dLon, $lat + $dLat];
+        $bbox = self::rectangleAutour($lon, $lat, self::RAYON_INTERNET_M);
 
         $meilleur = null;
         foreach ($this->store->pointsDans('internet', $municipalites, $bbox) as $p) {
