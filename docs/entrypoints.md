@@ -130,6 +130,7 @@ indexer ou résumer un contenu marqué comme chiffré.
 | Journaux (VJOURNAL) | `enc_alg`, `enc_iv` | `summary`, `description` | [ics/GUIDE.md](docs-api/ics/GUIDE.md#chiffrement-de-bout-en-bout) |
 | Tâches (VTODO) | `enc_alg`, `enc_iv` | `title`, `description` | [ics/GUIDE.md](docs-api/ics/GUIDE.md#chiffrement-de-bout-en-bout-des-tâches) |
 | Contacts | `enc_alg`, `enc_iv` | `enc_payload` | [contacts/GUIDE.md](docs-api/contacts/GUIDE.md#chiffrement-de-bout-en-bout) |
+| Items `carteouverte` | `json_item.enc_alg` | `json_item.ct` | [items/GUIDE.md](docs-api/items/GUIDE.md#contenu-chiffré-de-bout-en-bout) |
 
 `enc_alg` et `enc_iv` valent `null` pour un contenu en clair, et sont acceptés en écriture
 (`POST`, `PUT`, `PATCH`) comme restitués en lecture (`GET`) au même titre que les autres champs.

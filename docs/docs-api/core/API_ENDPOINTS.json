@@ -42,7 +42,7 @@
           "body": {
             "email": "string (required)",
             "password": "string (required)",
-            "app_id": "string (optional) — application cliente (cmemweb|puzzle|xmgame|jesaisquand) ; sinon en-tête X-App-Id. Connexion réussie → lien compte ↔ application créé ou réactivé (GET /users/me/apps). Inconnu → ignoré (connexion acceptée, aucun lien)",
+            "app_id": "string (optional) — application cliente (cmemweb|puzzle|xmgame|jesaisquand|carteouverte) ; sinon en-tête X-App-Id. Connexion réussie → lien compte ↔ application créé ou réactivé (GET /users/me/apps). Inconnu → ignoré (connexion acceptée, aucun lien)",
             "device_id": "string (optional) — UUID stable côté client pour obtenir un device_token longue durée",
             "device_name": "string (optional) — nom lisible de l'appareil (défaut: User-Agent)",
             "captcha_token": "string (optional) — jeton Cloudflare Turnstile, requis seulement après un 429 CHALLENGE_REQUIRED (voir GUIDE § Anti-brute-force)"
@@ -149,7 +149,7 @@
           "body": {
             "email": "string (required)",
             "code": "string (required) — code OTP à 6 chiffres",
-            "app_id": "string (optional) — application cliente (cmemweb|puzzle|xmgame|jesaisquand) ; sinon en-tête X-App-Id. Connexion réussie → lien compte ↔ application créé ou réactivé (GET /users/me/apps). Inconnu → ignoré (connexion acceptée, aucun lien)",
+            "app_id": "string (optional) — application cliente (cmemweb|puzzle|xmgame|jesaisquand|carteouverte) ; sinon en-tête X-App-Id. Connexion réussie → lien compte ↔ application créé ou réactivé (GET /users/me/apps). Inconnu → ignoré (connexion acceptée, aucun lien)",
             "device_id": "string (optional) — UUID — pour obtenir un device_token longue durée",
             "device_name": "string (optional)"
           },
@@ -748,7 +748,7 @@
           "path": "/users/me/apps/{app_id}",
           "description": "Délier une application : supprime physiquement et immédiatement le lien et les données de cette application (items app_id, réglages user_app_setup, pseudonyme app_user_settings, appareils android/web, abonnements push). Ne supprime JAMAIS le compte (#557, décision B).",
           "params": {
-            "app_id": "string (required) — cmemweb|puzzle|xmgame|jesaisquand"
+            "app_id": "string (required) — cmemweb|puzzle|xmgame|jesaisquand|carteouverte"
           },
           "response": "{ unlinked, items_deleted, deleted: { items, user_app_setup, app_user_settings, android_devices, web_devices, push_subscriptions }, last_link: bool, account_deleted: false }",
           "notes": [
@@ -768,7 +768,7 @@
           "path": "/users/me/export",
           "description": "Export JSON des données du compte (Loi 25, droit d'accès). Complet par défaut ; ?app_id= limite au périmètre de cette application (le même que celui du délier).",
           "params": {
-            "app_id": "string (optional) — cmemweb|puzzle|xmgame|jesaisquand",
+            "app_id": "string (optional) — cmemweb|puzzle|xmgame|jesaisquand|carteouverte",
             "download": "bool (optional) — 1 : en-tête Content-Disposition: attachment; filename=\"export-{app_id|compte}-AAAA-MM-JJ.json\""
           },
           "response": "{ export_version: 1, generated_at, app_id|null, profile: { id, name, email, role, … }, sections: { apps, app_setups, app_user_settings, items, android_devices, web_devices, push_subscriptions, + export complet : e2e_keys, module_grants, calendars, calendar_events, calendar_todos, calendar_journals, projects, contacts, interactions, opportunites, links, notification_defaults, reminder_log, groups, group_memberships, files, tags, quizzes, jsq_paquets, jsq_cartes_journal, booking_pages, tenant_modules, ai_usage } }",
