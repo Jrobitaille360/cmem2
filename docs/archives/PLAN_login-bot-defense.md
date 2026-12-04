@@ -4,6 +4,7 @@
 
 - Date : 2026-11-23
 - Projet cmem : #7 (cmem2_API)
+- Statut : **terminé le 2026-12-04** — phases 1, 2, 3 et 5 livrées (v2.27.0 à v2.29.0), phase 4 non réalisée (optionnelle). Tâche plan #538 close. Journal : [PLAN_login-bot-defense_implantation.md](PLAN_login-bot-defense_implantation.md).
 - Source : [How to Stop 10,000 Bots Attacking Your Login API (calculusphile)](https://youtube.com/shorts/ipImiS-hOug?si=gn_E3uSOxVUQjw6O)
 
 ## Résumé de la source
@@ -129,6 +130,7 @@ Limites de l'environnement :
 - Enjeux : changement d'infrastructure en production (STOP et confirmation) ; impact sur les autres sous-domaines et sur les webhooks entrants.
 - Tests : `/health` via Cloudflare ; IP réelle journalisée ; rate limit toujours actif.
 - Conditions de fin : trafic servi par Cloudflare, aucune régression des clients, signaux TLS et bots disponibles.
+- Statut : **non réalisée** — fermée le 2026-12-04 (#542 annulée). Optionnelle ; les protections applicatives des phases 1, 2, 3 et 5 couvrent le besoin. À rouvrir dans un nouveau plan si une attaque distribuée dépasse ces défenses (signal : logs `RiskService` en `drop` massif, CPU bcrypt).
 
 ### Phase 5 — Inscription : défense anti-bot
 

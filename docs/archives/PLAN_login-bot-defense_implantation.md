@@ -203,3 +203,11 @@ Phase 3 terminée (#541). Test de bout en bout en prod (défi armé sur un compt
 
 - Suivre la directive jdb #586 ; kestyon appelle aussi register (couvert par la directive #579).
 - Fin de la phase 5 : 2026-12-01 (#550 close). Plan #538 : seule la phase 4 (Cloudflare, optionnelle, #542) reste ouverte.
+
+## Clôture du plan
+
+| Étape | Début | Fin | Résultat |
+| - | - | - | - |
+| Essai de bout en bout du défi d'inscription par jdb sur dev (directive #629, retour #631) | 2026-12-04 09:13 | 2026-12-04 09:20 | Compteur armé pour l'IP de test, inscription défiée réussie (compte de test supprimé), compteur désarmé |
+| Phase 4 (Cloudflare en amont) | 2026-12-04 | 2026-12-04 | Non réalisée, décision de l'utilisateur : optionnelle, #542 annulée |
+| Clôture du plan #538 et archivage dans `docs/archives/` | 2026-12-04 | 2026-12-04 | Plan terminé (phases 1, 2, 3, 5 en prod depuis v2.27.0 à v2.29.0) |
