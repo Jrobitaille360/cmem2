@@ -9,6 +9,8 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.30.0] — 2026-12-04
+
 ### Ajouté
 
 - `carte_ouverte` : champ facultatif `sources_liees` dans `GET /carte/couches` (directive carte_ouverte #625) — jeux de données complémentaires à attribuer (CC-BY / Licence du gouvernement ouvert – Canada), tableau `[{ titre, producteur, licence, licence_url, lien_officiel }]` repris de `couches.json` à l'import ; présent pour `internet` (pseudo-logements PHH 2021, ISDE) et `sante` (relevé des urgences, MSSS), absent pour les autres couches. Migration `docs/20261204_carte_sources_liees.sql` (colonne JSON `carte_couches.sources_liees`), appliquée sur dev et prod (2026-12-04) ; code déployé en prod (`1342539`) ; 64015 et services réimportés sur dev et prod (`couches.json` de `~/carte_donnees` complétés, copies `.bak-20261204`). Docs `docs/docs-api/carte_ouverte/` (GUIDE + JSON). Test `test_carte_ouverte.php` § L1–L2.
