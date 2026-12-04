@@ -122,7 +122,8 @@ MRNF, V2026-11, CC-BY 4.0) depuis le 2026-12-02 : hors de cette limite, les 5 co
 ### Municipalités couvertes
 
 Les couches « terrain » arrivent par vagues régionales. Depuis le 2026-12-04 : **Lanaudière**,
-69 municipalités dont Mascouche (directive carte_ouverte #635), et **Laval** (65005, #638). La liste à jour est le champ
+69 municipalités dont Mascouche (directive carte_ouverte #635), **Laval** (65005, #638) et
+**Montréal** (16 municipalités de l'agglomération, #641). La liste à jour est le champ
 `municipalites` de chaque couche dans `GET /carte/couches`.
 
 ## Import des données
