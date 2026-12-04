@@ -12,6 +12,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 ### Ajouté
 
 - `carte_ouverte` — vague Lanaudière (directive carte_ouverte #635) : 69 municipalités importées en dev et prod (2026-12-04) depuis `lanaudiere.zip` (SHA-256 `1ab8faea57659686…`, données hors web dans `~/carte_donnees/vagues/lanaudiere/`), dont Mascouche réimportée (6 points de référence inchangés). Prod : 69/69 en 40,7 s, pic mémoire 500 Mo (62906 : 11,1 s). `GET /carte/couches` liste les 69 codes sur les 5 couches « terrain » ; Joliette `ok` sur les 5 couches. Nouvelle option CLI `import_couches.php --vague=<dossier>` (`municipalites.json` + un dossier `<code>/` par municipalité, temps et mémoire par municipalité, un échec n'arrête pas les suivantes, sortie 1) ; `memory_limit` relevé à 1 536 Mo pour la CLI. Test `test_carte_ouverte.php` § V1–V5.
+- `carte_ouverte` — vague Laval (directive carte_ouverte #638) : Laval (65005) importée en dev et prod (2026-12-04) par `--vague` depuis `laval.zip` (SHA-256 `8f33bf88…`, données dans `~/carte_donnees/vagues/laval/`), 2,6 s, pic 184 Mo (69 001 points Internet, 2 997 milieux humides). `GET /carte/couches` liste 70 codes ; Chomedey `ok` sur les 5 couches ; fiches de Lanaudière inchangées. Import seul, sans changement de code.
 
 ### Modifié
 
