@@ -235,18 +235,41 @@ class CarteImportService
     {
         $this->db->prepare(
             'INSERT INTO carte_couches
-                (id, titre, producteur, source, licence, licence_url, millesime, date_donnee, date_ingestion, lien_officiel, ordre)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, titre, producteur, source, licence, licence_url, millesime, date_donnee, date_ingestion,
+                 lien_officiel, sources_liees, ordre)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE titre = VALUES(titre), producteur = VALUES(producteur), source = VALUES(source),
                 licence = VALUES(licence), licence_url = VALUES(licence_url), millesime = VALUES(millesime),
                 date_donnee = VALUES(date_donnee), date_ingestion = VALUES(date_ingestion),
-                lien_officiel = VALUES(lien_officiel), ordre = VALUES(ordre)'
+                lien_officiel = VALUES(lien_officiel), sources_liees = VALUES(sources_liees), ordre = VALUES(ordre)'
         )->execute([
             $id, (string) ($c['titre'] ?? $id), $c['producteur'] ?? null, $c['source'] ?? null,
             $c['licence'] ?? null, $c['licence_url'] ?? null,
             isset($c['millesime']) ? (int) $c['millesime'] : null,
-            $c['date_donnee'] ?? null, $c['date_ingestion'] ?? null, $c['lien_officiel'] ?? null, $ordre,
+            $c['date_donnee'] ?? null, $c['date_ingestion'] ?? null, $c['lien_officiel'] ?? null,
+            self::sourcesLiees($c['sources_liees'] ?? null), $ordre,
         ]);
+    }
+
+    /** Sources liées d'une couche : tableau d'objets aux 5 champs texte, JSON ou null si absent/vide. */
+    private static function sourcesLiees(mixed $liste): ?string
+    {
+        if (!is_array($liste) || !array_is_list($liste)) {
+            return null;
+        }
+        $champs = ['titre', 'producteur', 'licence', 'licence_url', 'lien_officiel'];
+        $out = [];
+        foreach ($liste as $s) {
+            if (!is_array($s)) {
+                continue;
+            }
+            $o = [];
+            foreach ($champs as $k) {
+                $o[$k] = isset($s[$k]) ? (string) $s[$k] : '';
+            }
+            $out[] = $o;
+        }
+        return $out === [] ? null : json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function insererObjets(string $couche, string $code, array $features): int

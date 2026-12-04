@@ -71,6 +71,7 @@
             "date_donnee": "date YYYY-MM-DD|null — date de la donnée source",
             "date_ingestion": "date YYYY-MM-DD|null — date de production du fichier importé",
             "lien_officiel": "string|null — page officielle du jeu de données",
+            "sources_liees": "array (facultatif) — jeux de données complémentaires à attribuer : [{ titre, producteur, licence, licence_url, lien_officiel }] (toutes des chaînes) ; présent pour internet (pseudo-logements PHH 2021) et sante (relevé des urgences MSSS), absent pour les autres couches",
             "municipalites": "string[] — codes géographiques MAMH couverts ; [] pour ecoles, sante et epiceries (tout le Québec)"
           },
           "errors": {

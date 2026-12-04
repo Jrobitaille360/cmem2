@@ -20,6 +20,12 @@ Liste des couches dans l'ordre de `couches.json` (sans le champ `fichier`), avec
 `municipalites` : codes géographiques MAMH couverts (`[]` pour `ecoles`, `sante` et
 `epiceries`, qui couvrent tout le Québec). `Cache-Control: public, max-age=3600`.
 
+Champ facultatif `sources_liees` : jeux de données complémentaires à attribuer aussi
+(CC-BY, Licence du gouvernement ouvert – Canada), tableau d'objets
+`{ titre, producteur, licence, licence_url, lien_officiel }`. Présent seulement pour les
+couches qui en ont (`internet` : pseudo-logements PHH 2021 ; `sante` : relevé des urgences
+du MSSS), absent ailleurs ; repris tel quel de `couches.json` à l'import.
+
 ## `GET /carte/fiche?lon={lon}&lat={lat}`
 
 | Couche | Méthode | Résultat |

@@ -68,7 +68,7 @@ class CarteStore
     {
         $rows = $this->db->query(
             "SELECT c.id, c.titre, c.producteur, c.source, c.licence, c.licence_url, c.millesime,
-                    c.date_donnee, c.date_ingestion, c.lien_officiel,
+                    c.date_donnee, c.date_ingestion, c.lien_officiel, c.sources_liees,
                     GROUP_CONCAT(cm.municipalite ORDER BY cm.municipalite SEPARATOR ',') AS municipalites
                FROM carte_couches c
                LEFT JOIN carte_couche_municipalite cm ON cm.couche_id = c.id
@@ -80,6 +80,12 @@ class CarteStore
             $r['millesime']     = $r['millesime'] !== null ? (int) $r['millesime'] : null;
             $r['municipalites'] = $r['municipalites'] !== null && $r['municipalites'] !== ''
                 ? explode(',', $r['municipalites']) : [];
+            // Champ facultatif : présent seulement pour les couches à plusieurs jeux de données (#625).
+            $liees = $r['sources_liees'] !== null ? json_decode($r['sources_liees'], true) : null;
+            unset($r['sources_liees']);
+            if (is_array($liees) && $liees !== []) {
+                $r['sources_liees'] = $liees;
+            }
             return $r;
         }, $rows);
     }
