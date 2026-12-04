@@ -52,9 +52,11 @@ php private/tests/test_entrypoints.php
 php private/tests/test_files.php
 php private/tests/test_files_accessibility.php
 php private/tests/test_files_types.php
+php private/tests/test_freebusy_multi_members.php
 php private/tests/test_group_modules.php
 php private/tests/test_groups.php
 php private/tests/test_ics_email_notifications.php
+php private/tests/test_ics_email_recurring_reminders.php
 php private/tests/test_ics_freebusy_recurrence.php
 php private/tests/test_ics_generator_uid_dtstamp.php
 php private/tests/test_ics_journals_e2e.php
@@ -97,6 +99,7 @@ php private/tests/test_resource_caps.php
 php private/tests/test_secret_admin.php
 php private/tests/test_stats.php
 php private/tests/test_tags.php
+php private/tests/test_time_sessions.php
 php private/tests/test_traque.php
 php private/tests/test_traque_rest.php
 php private/tests/test_traque_roles.php
@@ -117,7 +120,7 @@ Tests execute real HTTP requests via cURL against a running server. Each test fi
 ### Database initialization
 
 ```bash
-mysql -u root -p < docs/v-2-29-0/build_DB-v-2.29.0.sql
+mysql -u root -p < docs/v-2-30-0/build_DB-v-2.30.0.sql
 ```
 
 ## Architecture

@@ -1,6 +1,6 @@
 ﻿# cmem2 API
 
-![Version](https://img.shields.io/badge/version-2.29.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.30.0-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-purple.svg)
 ![Status](https://img.shields.io/badge/status-production%20ready-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-orange.svg)
@@ -44,6 +44,9 @@ cmem2 API fournit :
 - **Push** : Notifications Web Push (VAPID) — abonnements par device, préférences par compte, envoi cron
 - **Modules** : Registre de modules activables — gating par plan, toggle usager
 - **IA** : Proxy IA — résumé d'agenda via `POST /ai/summarize`, gating par module `ia`, budget mensuel en dollars (`GET /ai/usage`)
+- **Assistant** : Chat avec Claude (JSON / SSE), consentement Loi 25, outils tâches et rappels, SMTP par usager, résumé quotidien par courriel
+- **Carte ouverte** : Fiche publique d'un point (zone agricole, zones inondables, milieux humides, feux de forêt, internet) et services à proximité (écoles, santé, épiceries), provenance des sources
+- **App words** : Listes de mots validés partagées par application (Wondloop « Mot du jour »), ajouts invités revérifiés sur Wiktionary
 
 ## Technologies
 
@@ -68,7 +71,7 @@ composer install
 Créer la base de données :
 
 ```bash
-mysql -u root -p < docs/build_cmem2_DB.sql
+mysql -u root -p < docs/v-2-30-0/build_DB-v-2.30.0.sql
 ```
 
 Configurer l'environnement :
@@ -161,6 +164,9 @@ cmem2_API/
 │   │   ├── Validators/        # QuizValidator
 │   │   └── Routing/
 │   ├── jesaisquand/           # Plugin « Je sais quand » — paquets, multijoueur, admin cartes
+│   ├── carte_ouverte/         # Fiche publique d'un point, services à proximité, import CLI
+│   ├── app_words/             # Listes de mots validés par application
+│   ├── assistant/             # Chat Claude, SMTP par usager, résumé quotidien
 │   ├── items/                 # Gestionnaire générique d'items
 │   ├── projets/                # Gestion de projet — tâches, hiérarchie, dépendances
 │   │   ├── Controllers/
@@ -360,6 +366,26 @@ Voir [docs/docs-api/quiz/GUIDE.md](docs/docs-api/quiz/GUIDE.md) pour la référe
 
 Voir [docs/docs-api/jesaisquand/GUIDE.md](docs/docs-api/jesaisquand/GUIDE.md) pour la référence complète.
 
+### Carte ouverte
+
+| Méthode | Endpoint | Description | Auth |
+| --- | --- | --- | --- |
+| GET | `/carte/couches` | Couches, provenance (`sources_liees` facultatif), municipalités couvertes | Non |
+| GET | `/carte/fiche?lon=&lat=` | Croisement d'un point avec les couches « terrain » et services à proximité | Non |
+
+Voir [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) pour la référence complète.
+
+### App words
+
+| Méthode | Endpoint | Description | Auth |
+| --- | --- | --- | --- |
+| GET | `/apps/{app}/words?lang=` | Liste validée (`ETag` / `304`) | Non |
+| POST | `/apps/{app}/words` | Ajouter un mot (revérifié sur Wiktionary) | Non (JWT facultatif) |
+| GET | `/apps/{app}/admin/words?lang=` | Liste avec auteurs et dates | JWT admin |
+| DELETE | `/apps/{app}/admin/words/{lang}/{word}` | Retirer (ou `?purge=1`) | JWT admin |
+
+Voir [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) pour la référence complète.
+
 ### Items
 
 | Méthode | Endpoint | Description | Auth |
@@ -418,8 +444,11 @@ Voir [docs/docs-api/booking/GUIDE.md](docs/docs-api/booking/GUIDE.md) pour la r�
 | Push | [docs/docs-api/push/API_PUSH_ENDPOINTS.json](docs/docs-api/push/API_PUSH_ENDPOINTS.json) | [docs/docs-api/push/GUIDE.md](docs/docs-api/push/GUIDE.md) |
 | Modules | [docs/docs-api/modules/API_MODULES_ENDPOINTS.json](docs/docs-api/modules/API_MODULES_ENDPOINTS.json) | [docs/docs-api/modules/GUIDE.md](docs/docs-api/modules/GUIDE.md) |
 | IA | [docs/docs-api/ai/API_AI_ENDPOINTS.json](docs/docs-api/ai/API_AI_ENDPOINTS.json) | [docs/docs-api/ai/GUIDE.md](docs/docs-api/ai/GUIDE.md) |
+| Assistant | [docs/docs-api/assistant/API_ASSISTANT_ENDPOINTS.json](docs/docs-api/assistant/API_ASSISTANT_ENDPOINTS.json) | [docs/docs-api/assistant/GUIDE.md](docs/docs-api/assistant/GUIDE.md) |
+| Carte ouverte | [docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) |
+| App words | [docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json](docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json) | [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) |
 
-Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma initial : [docs/build_cmem2_DB.sql](docs/build_cmem2_DB.sql)
+Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-30-0/build_DB-v-2.30.0.sql](docs/v-2-30-0/build_DB-v-2.30.0.sql)
 
 ## Tests
 
@@ -480,6 +509,9 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] Rappels unifiés — courriel + push, défauts par type, liste par élément, filtre par appareil, cron unifié (contrat cmem_web #236 — directive #487) (v2.22.0)
 - [x] Module Assistant — chat avec Claude (JSON / SSE), consentement Loi 25, historique, outils sur les tâches et rappels, suppression sur confirmation, budget IA commun ([plan](docs/versions-old/v-2-23-0/PLAN_module-assistant.md) — suivi : task cmem #515) (v2.23.0) — voix reportée
 - [x] SMTP par usager pour les rappels courriel — `/assistant/smtp`, mot de passe chiffré, repli SMTP système (tasks cmem #252-#254) (v2.24.0)
+- [x] Résumé quotidien par courriel du module Assistant, `users.timezone_mode` (v2.30.0)
+- [x] Carte ouverte — fiche publique d'un point et services à proximité (directives carte_ouverte #595, #613, #625) (v2.30.0)
+- [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
 ## Licence
@@ -488,4 +520,4 @@ MIT — voir [LICENSE](LICENSE). Dépendances tierces : [THIRD_PARTY_LICENSES.md
 
 ---
 
-**Version** : 2.29.0 · **Mis à jour** : 2026-12-01 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
+**Version** : 2.30.0 · **Mis à jour** : 2026-12-04 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
