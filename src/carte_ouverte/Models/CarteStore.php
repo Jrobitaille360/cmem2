@@ -8,9 +8,11 @@ use PDO;
  * Accès aux tables carte_* (migration docs/20261202_carte_ouverte.sql).
  *
  * Géométries en SRID 4326, axe X = longitude, Y = latitude (ordre GeoJSON).
- * Le préfiltre passe par l'index spatial (MBRContains / MBRIntersects) ; le test
- * exact point-dans-polygone est fait en PHP (CarteFicheService), à l'identique de
- * l'algorithme de référence de carte_ouverte (src/lib/geo.ts).
+ * Le préfiltre des objets passe par leur rectangle englobant (colonnes min_/max_lon/lat,
+ * index B-tree idx_carte_objets_bbox, migration docs/20261204_carte_objets_bbox.sql) ;
+ * celui des municipalités par l'index spatial. Le test exact point-dans-polygone est
+ * fait en PHP (CarteFicheService), à l'identique de l'algorithme de référence de
+ * carte_ouverte (src/lib/geo.ts).
  */
 class CarteStore
 {
@@ -27,18 +29,18 @@ class CarteStore
     }
 
     /**
-     * Exécute une requête sur carte_objets par l'index spatial ; repli sans l'index
-     * si InnoDB lève l'erreur 1207.
+     * Exécute une requête par un index spatial ; repli sans l'index si InnoDB lève
+     * l'erreur 1207 (seul carte_municipalites l'utilise encore, #635).
      *
      * MariaDB 10.11 (serveur WHC) lève de façon intermittente « 1207 Update locks
      * cannot be acquired during a READ UNCOMMITTED transaction » sur une recherche
      * R-tree, quel que soit le niveau d'isolation de la session (constaté le
      * 2026-12-02 sur zone_agricole / zones_inondables / feux_foret, pas sur
-     * milieux_humides). Le repli filtre par l'index (couche_id, municipalite).
+     * milieux_humides).
      *
      * $sql contient le jeton {HINT}, remplacé par '' ou par l'IGNORE INDEX.
      */
-    private function selectSpatial(string $sql, array $params, string $index = 'sp_carte_objets_geom'): array
+    private function selectSpatial(string $sql, array $params, string $index): array
     {
         try {
             $st = $this->db->prepare(str_replace('{HINT}', '', $sql));
@@ -118,32 +120,39 @@ class CarteStore
         return $st->fetchAll(PDO::FETCH_COLUMN);
     }
 
-    /** Objets dont le rectangle englobant contient le point : [['geojson' => string, 'proprietes' => array]]. */
+    /**
+     * Objets dont le rectangle englobant contient le point : [['wkb' => string, 'proprietes' => array]].
+     *
+     * WKB plutôt que GeoJSON : un polygone de feux de 62906 pèse 6,9 Mo ; décodés en tableaux
+     * PHP, les candidats d'un point dépassaient la limite mémoire web (128 Mo) — #635.
+     */
     public function candidatsContenant(string $couche, array $municipalites, float $lon, float $lat): array
     {
-        return $this->decode($this->selectSpatial(
-            'SELECT ST_AsGeoJSON(geom) AS g, proprietes FROM carte_objets {HINT}
+        $st = $this->db->prepare(
+            'SELECT ST_AsWKB(geom) AS w, proprietes FROM carte_objets
               WHERE couche_id = ? AND municipalite IN (' . self::inList($municipalites) . ')
-                AND MBRContains(geom, ST_GeomFromText(?, 4326))',
-            array_merge([$couche], array_values($municipalites), [self::pointWkt($lon, $lat)])
-        ));
+                AND min_lat <= ? AND max_lat >= ? AND min_lon <= ? AND max_lon >= ?'
+        );
+        $st->execute(array_merge([$couche], array_values($municipalites), [$lat, $lat, $lon, $lon]));
+        return array_map(fn (array $r) => [
+            'wkb'        => (string) $r['w'],
+            'proprietes' => json_decode((string) $r['proprietes'], true) ?? [],
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** Points d'une couche dans un rectangle [minLon, minLat, maxLon, maxLat] : [['lon','lat','proprietes']]. */
     public function pointsDans(string $couche, array $municipalites, array $bbox): array
     {
         [$x1, $y1, $x2, $y2] = $bbox;
-        $poly = sprintf(
-            'POLYGON((%1$.12F %2$.12F,%3$.12F %2$.12F,%3$.12F %4$.12F,%1$.12F %4$.12F,%1$.12F %2$.12F))',
-            $x1, $y1, $x2, $y2
-        );
-        $rows = $this->selectSpatial(
-            'SELECT ST_X(geom) AS lon, ST_Y(geom) AS lat, proprietes FROM carte_objets {HINT}
+        // Point : min_lat = max_lat = lat, d'où un intervalle fermé sur min_lat (plage d'index).
+        $st = $this->db->prepare(
+            'SELECT ST_X(geom) AS lon, ST_Y(geom) AS lat, proprietes FROM carte_objets
               WHERE couche_id = ? AND municipalite IN (' . self::inList($municipalites) . ')
-                AND MBRIntersects(geom, ST_GeomFromText(?, 4326))
-                AND ST_GeometryType(geom) = \'POINT\'',
-            array_merge([$couche], array_values($municipalites), [$poly])
+                AND min_lat BETWEEN ? AND ? AND min_lon BETWEEN ? AND ?
+                AND ST_GeometryType(geom) = \'POINT\''
         );
+        $st->execute(array_merge([$couche], array_values($municipalites), [$y1, $y2, $x1, $x2]));
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
         return array_map(fn (array $r) => [
             'lon'        => (float) $r['lon'],
             'lat'        => (float) $r['lat'],
@@ -173,11 +182,4 @@ class CarteStore
         }, $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    private function decode(array $rows): array
-    {
-        return array_map(fn (array $r) => [
-            'geometrie'  => json_decode((string) $r['g'], true),
-            'proprietes' => json_decode((string) $r['proprietes'], true) ?? [],
-        ], $rows);
-    }
 }

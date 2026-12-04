@@ -119,6 +119,12 @@ Mascouche (`64015`) est importée avec sa limite officielle (Découpages adminis
 MRNF, V2026-11, CC-BY 4.0) depuis le 2026-12-02 : hors de cette limite, les 5 couches sont
 `indisponible`.
 
+### Municipalités couvertes
+
+Les couches « terrain » arrivent par vagues régionales. Depuis le 2026-12-04 : **Lanaudière**,
+69 municipalités dont Mascouche (directive carte_ouverte #635). La liste à jour est le champ
+`municipalites` de chaque couche dans `GET /carte/couches`.
+
 ## Import des données
 
 Les fichiers arrivent par SFTP, hors dépôt, puis :
@@ -140,6 +146,20 @@ L'import se fait en transaction et remplace toute la municipalité : il peut êt
 doublon. Les couches de services listées dans `couches.json` n'y sont pas importées (provenance
 mise à jour seulement).
 
+Vague régionale (directive carte_ouverte #635) :
+
+```bash
+php src/carte_ouverte/cli/import_couches.php --vague=/chemin/donnees/vagues/lanaudiere
+```
+
+Le dossier contient `municipalites.json` (`[{ code, nom, designation }]`) et un dossier
+`<code>/` par municipalité, au format ci-dessus. Chaque municipalité est importée comme avec
+`--municipalite` (sa propre transaction) ; le temps et la mémoire maximale sont affichés pour
+chacune. Une municipalité en échec (dossier absent, fichier invalide) est signalée sans arrêter
+les suivantes ; la commande sort alors avec le code `1`. La CLI relève `memory_limit` à 1 536 Mo :
+le plus gros GeoJSON de Lanaudière (42,8 Mo) occupe environ 500 Mo à la lecture. Lanaudière :
+69 municipalités en 41 s.
+
 Services (tout le Québec) :
 
 ```bash
@@ -159,10 +179,16 @@ lecture de raster faits en amont par carte_ouverte).
   (migration `20261202_carte_ouverte.sql`) ; `carte_services` pour les services
   (migration `20261203_carte_services.sql`, longitude et latitude en colonnes, sans index
   spatial : rectangle englobant sur `(couche_id, lat)` puis haversine en PHP).
-- Préfiltre par index spatial MariaDB (`MBRContains` / `MBRIntersects`), test exact
-  point-dans-polygone et distance haversine en PHP, à l'identique de `carte_ouverte/src/lib/geo.ts`.
-- MariaDB 10.11 lève parfois l'erreur 1207 sur une recherche R-tree : la requête est alors
-  rejouée sans l'index spatial (filtre par `(couche_id, municipalite)`).
+- Préfiltre des objets par leur rectangle englobant : colonnes `min_lon`, `min_lat`, `max_lon`,
+  `max_lat` de `carte_objets`, remplies à l'import, index B-tree
+  `(couche_id, municipalite, min_lat, max_lat, min_lon, max_lon)` (migration
+  `20261204_carte_objets_bbox.sql`, #635). L'index spatial de `carte_objets` n'est plus lu.
+- Test exact point-dans-polygone et distance haversine en PHP, à l'identique de
+  `carte_ouverte/src/lib/geo.ts`. Les polygones candidats sont lus en WKB et testés anneau par
+  anneau : un seul polygone de feux de forêt peut peser 6,9 Mo, et les tableaux GeoJSON décodés
+  dépassaient la limite mémoire web. `ST_Contains` côté MariaDB est écarté (21 s sur ces polygones).
+- Municipalités : préfiltre par l'index spatial de `carte_municipalites`. MariaDB 10.11 lève
+  parfois l'erreur 1207 sur une recherche R-tree : la requête est alors rejouée sans cet index.
 
 ## Codes d'erreur
 

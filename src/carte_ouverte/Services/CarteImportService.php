@@ -20,6 +20,8 @@ use PDO;
 class CarteImportService
 {
     private const BATCH = 200;
+    /** Taille maximale d'un INSERT groupé (géométries encodées), sous max_allowed_packet. */
+    private const BATCH_OCTETS = 8 * 1024 * 1024;
 
     /** @var callable(string):void */
     private $out;
@@ -77,11 +79,27 @@ class CarteImportService
             if (($fc['type'] ?? '') !== 'FeatureCollection' || !is_array($fc['features'] ?? null)) {
                 throw new \RuntimeException("{$fichier} : FeatureCollection attendue");
             }
-            $features = array_values(array_filter($fc['features'], fn ($f) => !empty($f['geometry'])));
-            foreach ($features as $f) {
-                self::etendre($bbox, $f['geometry']);
+            // Objets gardés encodés avec leur rectangle englobant : le tableau décodé d'un gros
+            // fichier (42,8 Mo → ~440 Mo en PHP) est libéré avant de lire le suivant (#635).
+            $objets = [];
+            foreach ($fc['features'] as $f) {
+                if (empty($f['geometry'])) {
+                    continue;
+                }
+                $b = [INF, INF, -INF, -INF];
+                self::etendre($b, $f['geometry']);
+                if (!is_finite($b[0])) {
+                    throw new \RuntimeException("{$fichier} : géométrie sans coordonnées");
+                }
+                $bbox = [min($bbox[0], $b[0]), min($bbox[1], $b[1]), max($bbox[2], $b[2]), max($bbox[3], $b[3])];
+                $objets[] = [
+                    json_encode($f['geometry']),
+                    json_encode($f['properties'] ?? new \stdClass(), JSON_UNESCAPED_UNICODE),
+                    $b,
+                ];
             }
-            $collections[$id] = $features;
+            unset($fc);
+            $collections[$id] = $objets;
         }
 
         $limite = null;
@@ -272,26 +290,35 @@ class CarteImportService
         return $out === [] ? null : json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    private function insererObjets(string $couche, string $code, array $features): int
+    /** @param list<array{0:string,1:string,2:array{float,float,float,float}}> $objets géométrie, propriétés (JSON), rectangle */
+    private function insererObjets(string $couche, string $code, array $objets): int
     {
-        $n = 0;
-        foreach (array_chunk($features, self::BATCH) as $lot) {
-            $sql = 'INSERT INTO carte_objets (couche_id, municipalite, geom, proprietes) VALUES '
-                 . implode(',', array_fill(0, count($lot), '(?, ?, ST_GeomFromGeoJSON(?), ?)'));
-            $params = [];
-            foreach ($lot as $f) {
-                array_push(
-                    $params,
-                    $couche,
-                    $code,
-                    json_encode($f['geometry']),
-                    json_encode($f['properties'] ?? new \stdClass(), JSON_UNESCAPED_UNICODE)
-                );
+        $lot = [];
+        $octets = 0;
+        foreach ($objets as $o) {
+            $taille = strlen($o[0]) + strlen($o[1]);
+            if ($lot !== [] && (count($lot) >= self::BATCH || $octets + $taille > self::BATCH_OCTETS)) {
+                $this->insererLot($couche, $code, $lot);
+                [$lot, $octets] = [[], 0];
             }
-            $this->db->prepare($sql)->execute($params);
-            $n += count($lot);
+            $lot[] = $o;
+            $octets += $taille;
         }
-        return $n;
+        if ($lot !== []) {
+            $this->insererLot($couche, $code, $lot);
+        }
+        return count($objets);
+    }
+
+    private function insererLot(string $couche, string $code, array $lot): void
+    {
+        $sql = 'INSERT INTO carte_objets (couche_id, municipalite, geom, min_lon, min_lat, max_lon, max_lat, proprietes) VALUES '
+             . implode(',', array_fill(0, count($lot), '(?, ?, ST_GeomFromGeoJSON(?), ?, ?, ?, ?, ?)'));
+        $params = [];
+        foreach ($lot as [$geom, $props, $b]) {
+            array_push($params, $couche, $code, $geom, $b[0], $b[1], $b[2], $b[3], $props);
+        }
+        $this->db->prepare($sql)->execute($params);
     }
 
     /** Étend le rectangle [minX, minY, maxX, maxY] avec toutes les positions de la géométrie. */

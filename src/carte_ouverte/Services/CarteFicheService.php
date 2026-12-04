@@ -129,7 +129,7 @@ class CarteFicheService
 
         $proprietes = [];
         foreach ($this->store->candidatsContenant($id, $municipalites, $lon, $lat) as $objet) {
-            if (self::pointDansGeometrie($lon, $lat, $objet['geometrie'])) {
+            if (self::pointDansWkb($lon, $lat, $objet['wkb'])) {
                 $proprietes[] = $objet['proprietes'];
             }
         }
@@ -265,6 +265,78 @@ class CarteFicheService
         for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
             [$xi, $yi] = $anneau[$i];
             [$xj, $yj] = $anneau[$j];
+            if (($yi > $y) !== ($yj > $y) && $x < (($xj - $xi) * ($y - $yi)) / ($yj - $yi) + $xi) {
+                $dedans = !$dedans;
+            }
+        }
+        return $dedans;
+    }
+
+    /**
+     * Point dans une géométrie WKB (OGC, sans SRID) : même lancer de rayon que pointDansGeometrie,
+     * sur les coordonnées lues anneau par anneau (tableau plat x0, y0, x1, y1…), sans construire
+     * les tableaux imbriqués du GeoJSON (#635).
+     */
+    public static function pointDansWkb(float $x, float $y, string $wkb): bool
+    {
+        $o = 0;
+        return self::wkbDans($x, $y, $wkb, $o);
+    }
+
+    /** Lit une géométrie à partir de $o (avancé jusqu'à sa fin, sauf retour anticipé sur true). */
+    private static function wkbDans(float $x, float $y, string $wkb, int &$o): bool
+    {
+        $le   = ord($wkb[$o]) === 1;
+        $u32  = $le ? 'V' : 'N';
+        $type = unpack($u32, $wkb, $o + 1)[1] % 1000;
+        $o += 5;
+
+        switch ($type) {
+            case 1: // Point
+                $o += 16;
+                return false;
+            case 2: // LineString
+                $o += 4 + 16 * unpack($u32, $wkb, $o)[1];
+                return false;
+            case 3: // Polygon : premier anneau = contour, suivants = trous
+                $nAnneaux = unpack($u32, $wkb, $o)[1];
+                $o += 4;
+                $dedans = false;
+                for ($r = 0; $r < $nAnneaux; $r++) {
+                    $n = unpack($u32, $wkb, $o)[1];
+                    $o += 4;
+                    if ($r === 0) {
+                        $dedans = $n > 0 && self::wkbAnneau($x, $y, $wkb, $o, $n, $le);
+                    } elseif ($dedans && self::wkbAnneau($x, $y, $wkb, $o, $n, $le)) {
+                        $dedans = false;
+                    }
+                    $o += 16 * $n;
+                }
+                return $dedans;
+            case 4: case 5: case 6: case 7: // Multi* et GeometryCollection
+                $n = unpack($u32, $wkb, $o)[1];
+                $o += 4;
+                for ($i = 0; $i < $n; $i++) {
+                    if (self::wkbDans($x, $y, $wkb, $o)) {
+                        return true;
+                    }
+                }
+                return false;
+            default:
+                throw new \RuntimeException("WKB : type de géométrie {$type} non pris en charge");
+        }
+    }
+
+    /** Lancer de rayon (pair-impair) sur un anneau de $n positions commençant à $o. */
+    private static function wkbAnneau(float $x, float $y, string $wkb, int $o, int $n, bool $le): bool
+    {
+        $c = unpack(($le ? 'e' : 'E') . (2 * $n), $wkb, $o); // clés 1..2n
+        $dedans = false;
+        for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
+            $xi = $c[2 * $i + 1];
+            $yi = $c[2 * $i + 2];
+            $xj = $c[2 * $j + 1];
+            $yj = $c[2 * $j + 2];
             if (($yi > $y) !== ($yj > $y) && $x < (($xj - $xi) * ($y - $yi)) / ($yj - $yi) + $xi) {
                 $dedans = !$dedans;
             }

@@ -9,6 +9,16 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- `carte_ouverte` — vague Lanaudière (directive carte_ouverte #635) : 69 municipalités importées en dev et prod (2026-12-04) depuis `lanaudiere.zip` (SHA-256 `1ab8faea57659686…`, données hors web dans `~/carte_donnees/vagues/lanaudiere/`), dont Mascouche réimportée (6 points de référence inchangés). Prod : 69/69 en 40,7 s, pic mémoire 500 Mo (62906 : 11,1 s). `GET /carte/couches` liste les 69 codes sur les 5 couches « terrain » ; Joliette `ok` sur les 5 couches. Nouvelle option CLI `import_couches.php --vague=<dossier>` (`municipalites.json` + un dossier `<code>/` par municipalité, temps et mémoire par municipalité, un échec n'arrête pas les suivantes, sortie 1) ; `memory_limit` relevé à 1 536 Mo pour la CLI. Test `test_carte_ouverte.php` § V1–V5.
+
+### Modifié
+
+- `carte_ouverte` : préfiltre des objets par rectangle englobant indexé au lieu de l'index spatial (point 4 de #601) — colonnes `carte_objets.min_lon/min_lat/max_lon/max_lat` remplies à l'import, index `idx_carte_objets_bbox` (remplace `idx_carte_objets_couche_mun`). Supprime l'erreur InnoDB 1207 intermittente sur `carte_objets`. Migration `docs/20261204_carte_objets_bbox.sql` (objets existants complétés), appliquée sur dev et prod (2026-12-04).
+- `carte_ouverte` : l'import garde les objets encodés (JSON + rectangle) au lieu des tableaux décodés et libère chaque fichier après lecture ; insertions groupées plafonnées à 8 Mo.
+- `carte_ouverte` : la fiche lit les polygones candidats en WKB et fait le test point-dans-polygone anneau par anneau (même lancer de rayon). Corrige un `500` en prod dans les territoires non organisés (62906 : 5 polygones de feux de 24 Mo, 330 Mo une fois décodés en GeoJSON, au-delà des 128 Mo du PHP web) ; pic 46 Mo, fiche 62906 en ~210 ms. Test `test_carte_ouverte.php` § V4 (WKB = GeoJSON sur 11 440 points) et V5 (mémoire < 64 Mo) ; C5.2 reformulé (le point hors de Mascouche tombe désormais dans 60037).
+
 ## [2.30.0] — 2026-12-04
 
 ### Ajouté
