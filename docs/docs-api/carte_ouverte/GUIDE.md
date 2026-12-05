@@ -123,7 +123,10 @@ MRNF, V2026-11, CC-BY 4.0) depuis le 2026-12-02 : hors de cette limite, les 5 co
 
 Les couches « terrain » arrivent par vagues régionales. Depuis le 2026-12-04 : **Lanaudière**,
 69 municipalités dont Mascouche (directive carte_ouverte #635), **Laval** (65005, #638) et
-**Montréal** (16 municipalités de l'agglomération, #641). La liste à jour est le champ
+**Montréal** (16 municipalités de l'agglomération, #641). Depuis le 2026-12-05, les 14 autres
+régions (1 172 municipalités, #644) : les 17 régions administratives sont couvertes (1 258 codes).
+Territoires de plus de 2 000 km² : couches limitées aux abords des unités du rôle (750 m).
+La liste à jour est le champ
 `municipalites` de chaque couche dans `GET /carte/couches`.
 
 ## Import des données
