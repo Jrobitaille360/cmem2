@@ -160,6 +160,35 @@ class CarteStore
         ], $rows);
     }
 
+    /** Découpages administratifs ayant au moins un territoire importé (#652). */
+    public function limitesDisponibles(): array
+    {
+        return $this->db->query('SELECT couche_id FROM carte_limites GROUP BY couche_id')->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Polygones d'un découpage dont le rectangle englobant contient le point, sans géométrie :
+     * [['id', 'code', 'nom']], les plus petits rectangles d'abord.
+     */
+    public function limitesCandidates(string $couche, float $lon, float $lat): array
+    {
+        $st = $this->db->prepare(
+            'SELECT id, code, nom FROM carte_limites
+              WHERE couche_id = ? AND min_lat <= ? AND max_lat >= ? AND min_lon <= ? AND max_lon >= ?
+              ORDER BY (max_lon - min_lon) * (max_lat - min_lat), code, id'
+        );
+        $st->execute([$couche, $lat, $lat, $lon, $lon]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** WKB d'un polygone de carte_limites (lu un à un : jusqu'à ~10 Mo pour un TNO). */
+    public function limiteWkb(int $id): string
+    {
+        $st = $this->db->prepare('SELECT ST_AsWKB(geom) FROM carte_limites WHERE id = ?');
+        $st->execute([$id]);
+        return (string) $st->fetchColumn();
+    }
+
     /** Couches de services ayant au moins un établissement importé. */
     public function servicesDisponibles(): array
     {

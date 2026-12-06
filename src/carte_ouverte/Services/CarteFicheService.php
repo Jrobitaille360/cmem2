@@ -20,6 +20,19 @@ class CarteFicheService
     /** Couches de services à proximité (tout le Québec, hors municipalités) — directive #613. */
     public const COUCHES_SERVICES = ['ecoles', 'sante', 'epiceries'];
 
+    /**
+     * Limites administratives, tout le Québec (directive #652) : id de couche → clé de
+     * couches.territoire dans la fiche.
+     */
+    public const COUCHES_LIMITES = ['municipalites', 'mrc', 'regions', 'css_fr', 'css_en'];
+    private const CLES_TERRITOIRE = [
+        'municipalites' => 'municipalite',
+        'mrc'           => 'mrc',
+        'regions'       => 'region',
+        'css_fr'        => 'css_fr',
+        'css_en'        => 'css_en',
+    ];
+
     /** Rayon de recherche des services, en mètres. */
     public const RAYON_SERVICES_M = 50000;
 
@@ -44,7 +57,7 @@ class CarteFicheService
 
     public function fiche(float $lon, float $lat): array
     {
-        $couches = [];
+        $couches = ['territoire' => $this->territoire($lon, $lat)];
         try {
             $municipalites = $this->store->municipalitesAt($lon, $lat);
             $couvertes     = $this->store->couchesCouvertes($municipalites);
@@ -87,6 +100,34 @@ class CarteFicheService
         }
 
         return ['point' => ['lon' => $lon, 'lat' => $lat], 'couches' => $couches];
+    }
+
+    /**
+     * Section « Territoire » : { code, nom } du territoire contenant le point pour chaque
+     * découpage, null hors de tout territoire. « indisponible » tant qu'un des 5 découpages
+     * n'est pas importé (un null serait alors trompeur).
+     */
+    private function territoire(float $lon, float $lat): array
+    {
+        try {
+            if (array_diff(self::COUCHES_LIMITES, $this->store->limitesDisponibles()) !== []) {
+                return ['statut' => 'indisponible'];
+            }
+            $t = ['statut' => 'ok'];
+            foreach (self::CLES_TERRITOIRE as $couche => $cle) {
+                $t[$cle] = null;
+                foreach ($this->store->limitesCandidates($couche, $lon, $lat) as $c) {
+                    if (self::pointDansWkb($lon, $lat, $this->store->limiteWkb((int) $c['id']))) {
+                        $t[$cle] = ['code' => (string) $c['code'], 'nom' => (string) $c['nom']];
+                        break;
+                    }
+                }
+            }
+            return $t;
+        } catch (\Throwable $e) {
+            $this->logErreur('territoire', $e);
+            return ['statut' => 'indisponible'];
+        }
     }
 
     /** Établissement le plus proche par couple (cat, langue), à moins de 50 km (haversine). */

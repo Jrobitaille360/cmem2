@@ -1,9 +1,9 @@
 {
   "api": {
     "name": "Carte ouverte API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Croisement d'un point WGS84 avec les couches de données ouvertes du Québec (fiche « terrain » de carte_ouverte) et provenance des couches. Routes publiques, sans authentification, rate-limitées par IP.",
-    "generated": "2026-12-03",
+    "generated": "2026-12-06",
     "base_url": "/carte",
     "authentication": {
       "types": [
@@ -18,7 +18,8 @@
       "Données importées par municipalité par la commande CLI src/carte_ouverte/cli/import_couches.php (GeoJSON WGS84 produits par carte_ouverte/scripts/couches_terrain.sh). Ré-import = remplacement complet de la municipalité.",
       "Municipalité sans limite officielle importée (limite_{code}.geojson absent) : l'emprise est le rectangle englobant ses objets. Un point près de la municipalité mais hors de ses limites peut alors recevoir statut ok (dedans false) au lieu de indisponible.",
       "Réponses cacheables : Cache-Control public, max-age=3600 (/carte/couches) et max-age=86400 (/carte/fiche).",
-      "Services à proximité (phase 5, directive #613) : couches ecoles, sante et epiceries pour tout le Québec, indépendantes des municipalités importées. Import CLI --services (remplacement complet par couche). Épiceries : OpenStreetMap, licence ODbL 1.0 (base dérivée)."
+      "Services à proximité (phase 5, directive #613) : couches ecoles, sante et epiceries pour tout le Québec, indépendantes des municipalités importées. Import CLI --services (remplacement complet par couche). Épiceries : OpenStreetMap, licence ODbL 1.0 (base dérivée).",
+      "Section « Territoire » (directive #652) : couches.territoire de /carte/fiche donne la municipalité, la MRC, la région administrative (SDA 1/20 000, MRNF), le centre de services scolaire francophone et la commission scolaire anglophone (MEQ, version SDA) contenant le point, pour tout le Québec. Import CLI --limites (remplacement complet par découpage) ; --telecharger-meq rafraîchit les territoires scolaires (mis à jour chaque mois par le MEQ)."
     ]
   },
   "endpoints": {
@@ -30,7 +31,7 @@
         {
           "method": "GET",
           "path": "/carte/couches",
-          "description": "Couches disponibles et leur provenance (exigence CC-BY), dans l'ordre de couches.json, avec les codes des municipalités couvertes.",
+          "description": "Couches disponibles et leur provenance (exigence CC-BY), dans l'ordre de couches.json, avec les codes des municipalités couvertes. Limites administratives (regions, mrc, municipalites, css_fr, css_en, directive #652) : provenance seulement, municipalites [].",
           "response_success": {
             "http_status": 200,
             "headers": {
@@ -81,12 +82,13 @@
         {
           "method": "GET",
           "path": "/carte/fiche",
-          "description": "Croise un point WGS84 avec les 5 couches « terrain » et cherche les services à proximité (ecoles, sante, epiceries). Chaque couche porte statut ok ou indisponible (donnée absente pour cette municipalité ou jamais importée, ou erreur) ; une couche indisponible n'empêche pas les autres. Point hors de toute municipalité importée : 200, les 5 couches « terrain » indisponible ; les services restent calculés pour tout le Québec.",
+          "description": "Croise un point WGS84 avec les limites administratives (territoire), les 5 couches « terrain » et cherche les services à proximité (ecoles, sante, epiceries). Chaque couche porte statut ok ou indisponible (donnée absente pour cette municipalité ou jamais importée, ou erreur) ; une couche indisponible n'empêche pas les autres. Point hors de toute municipalité importée : 200, les 5 couches « terrain » indisponible ; les services restent calculés pour tout le Québec.",
           "query": {
             "lon": "number (requis) — longitude WGS84, dans l'emprise du Québec (-79.8 à -57.0)",
             "lat": "number (requis) — latitude WGS84, dans l'emprise du Québec (44.9 à 62.7)"
           },
           "methods_by_layer": {
+            "territoire": "point dans polygone, tout le Québec → { municipalite, mrc, region, css_fr, css_en } : chacun { code, nom } (codes officiels MUS_CO_GEO, MRS_CO_MRC, RES_CO_REG, CD_CS_FRA, CD_CS_ANG ; commissions à statut particulier CD_CS_STA dans css_fr et css_en), ou null si le point n'est dans aucun territoire importé. statut indisponible tant qu'un des 5 découpages n'est pas importé. Première clé de couches.",
             "zone_agricole": "point dans polygone → { dedans: bool }",
             "zones_inondables": "point dans polygone → { dedans: bool, zones: [{ description, no_rapport, nm_rapport, date_rapport }] } — dédoublonnée, grand courant d'abord",
             "milieux_humides": "point dans polygone → { dedans: bool, milieux: [{ classe, confiance }] } — dédoublonnée",
@@ -110,6 +112,29 @@
                   "lat": 45.7334062186953
                 },
                 "couches": {
+                  "territoire": {
+                    "statut": "ok",
+                    "municipalite": {
+                      "code": "64015",
+                      "nom": "Mascouche"
+                    },
+                    "mrc": {
+                      "code": "64",
+                      "nom": "Les Moulins"
+                    },
+                    "region": {
+                      "code": "14",
+                      "nom": "Lanaudière"
+                    },
+                    "css_fr": {
+                      "code": "841000",
+                      "nom": "CSS des Affluents"
+                    },
+                    "css_en": {
+                      "code": "885000",
+                      "nom": "CS Sir-Wilfrid-Laurier"
+                    }
+                  },
                   "zone_agricole": {
                     "statut": "ok",
                     "dedans": false
@@ -212,9 +237,12 @@
       "couches.json": "provenance ; champ fichier par couche (non exposé par l'API)",
       "{couche}_{code}.geojson": "FeatureCollection WGS84 (RFC 7946) par couche ; fichier absent = couche indisponible pour la municipalité",
       "limite_{code}.geojson": "facultatif — limite officielle de la municipalité (Polygon/MultiPolygon) ; sinon rectangle englobant",
-      "services_{ecoles,sante,epiceries}.geojson": "Points WGS84 pour tout le Québec (propriétés id, cat, nom, adresse, langue pour les écoles), avec leurs entrées dans couches.json ; importés par --services seulement (l'import municipal les ignore)"
+      "services_{ecoles,sante,epiceries}.geojson": "Points WGS84 pour tout le Québec (propriétés id, cat, nom, adresse, langue pour les écoles), avec leurs entrées dans couches.json ; importés par --services seulement (l'import municipal les ignore)",
+      "{regions,mrc,municipalites}.geojson": "Limites SDA (copies carte_ouverte/data/limites, WGS84, propriétés code + nom ; propriétés SDA natives acceptées), avec leurs entrées dans couches.json ; importées par --limites seulement",
+      "cs_{fra,ang,sta}_sda.geojson": "Territoires scolaires officiels du MEQ (version SDA, WGS84) ; cs_sta (crie, Kativik, Littoral) ajouté à css_fr et css_en ; à défaut css_fr.geojson / css_en.geojson (code + nom). --telecharger-meq les télécharge et met à jour date_donnee / date_ingestion dans couches.json"
     },
-    "behaviour": "Transaction : suppression de la municipalité (cascade sur ses objets et sa couverture) puis réimport. Aucun traitement géo lourd côté serveur (reprojection, découpage et simplification faits en amont). --services : chaque couche de services présente est remplacée en entier (transaction) ; fichier absent = couche inchangée.",
-    "services": "php src/carte_ouverte/cli/import_couches.php --services --dir=<dossier>"
+    "behaviour": "Transaction : suppression de la municipalité (cascade sur ses objets et sa couverture) puis réimport. Aucun traitement géo lourd côté serveur (reprojection, découpage et simplification faits en amont). --services : chaque couche de services présente est remplacée en entier (transaction) ; fichier absent = couche inchangée. --limites : tous les fichiers sont lus et validés, puis chaque découpage présent est remplacé en entier dans une seule transaction (tout ou rien) ; fichier absent = découpage inchangé.",
+    "services": "php src/carte_ouverte/cli/import_couches.php --services --dir=<dossier>",
+    "limites": "php src/carte_ouverte/cli/import_couches.php --limites --dir=<dossier> [--telecharger-meq]"
   }
 }

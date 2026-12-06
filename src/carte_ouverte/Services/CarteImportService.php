@@ -62,8 +62,8 @@ class CarteImportService
             if ($id === '') {
                 throw new \RuntimeException('Couche sans id dans couches.json');
             }
-            if (in_array($id, CarteFicheService::COUCHES_SERVICES, true)) {
-                continue; // services : tout le Québec, importés par importerServices()
+            if (in_array($id, CarteFicheService::COUCHES_SERVICES, true) || in_array($id, CarteFicheService::COUCHES_LIMITES, true)) {
+                continue; // services et limites : tout le Québec, importés par importerServices() / importerLimites()
             }
             $fichier = (string) ($c['fichier'] ?? '');
             if (!str_ends_with($fichier, '.geojson')) {
@@ -141,6 +141,9 @@ class CarteImportService
             $bilan = [];
             foreach ($manifest['couches'] as $ordre => $c) {
                 $id = (string) $c['id'];
+                if (in_array($id, CarteFicheService::COUCHES_LIMITES, true)) {
+                    continue; // limites administratives : ni provenance ni couverture ici (#652)
+                }
                 $this->upsertCouche($id, $c, $ordre);
 
                 if (in_array($id, CarteFicheService::COUCHES_SERVICES, true)) {
@@ -246,6 +249,280 @@ class CarteImportService
             $this->db->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Fichiers lus par découpage, dans l'ordre de préférence (directive #652). Les fichiers
+     * officiels du MEQ (cs_*_sda.geojson, WGS84) passent avant les copies de carte_ouverte ;
+     * les commissions à statut particulier (cs_sta) desservent tous les élèves de leur
+     * territoire : ajoutées aux francophones et aux anglophones.
+     */
+    private const FICHIERS_LIMITES = [
+        'regions'       => [['regions.geojson']],
+        'mrc'           => [['mrc.geojson']],
+        'municipalites' => [['municipalites.geojson']],
+        'css_fr'        => [['cs_fra_sda.geojson', 'cs_sta_sda.geojson'], ['css_fr.geojson']],
+        'css_en'        => [['cs_ang_sda.geojson', 'cs_sta_sda.geojson'], ['css_en.geojson']],
+    ];
+
+    /** Propriétés code / nom reconnues : copies carte_ouverte, SDA, MEQ. */
+    private const CHAMPS_CODE = ['code', 'RES_CO_REG', 'MRS_CO_MRC', 'MUS_CO_GEO', 'CD_CS_FRA', 'CD_CS_ANG', 'CD_CS_STA'];
+    private const CHAMPS_NOM  = ['nom', 'RES_NM_REG', 'MRS_NM_MRC', 'MUS_NM_MUN', 'NOM_OFFCL_CS_FRA', 'NOM_OFFCL_CS_ANG', 'NOM_OFFCL_CS_STA'];
+
+    /** Ressources du jeu MEQ « territoires-des-commissions-scolaires-du-quebec » (données Québec). */
+    private const MEQ_JEU = 'territoires-des-commissions-scolaires-du-quebec';
+    private const MEQ_URL = 'https://www.donneesquebec.ca/recherche/dataset/37d944eb-335b-40fe-8d80-835ff77bc5cb/resource';
+    private const MEQ_RESSOURCES = [
+        'cs_fra_sda.geojson' => '4cd70cc8-2663-4f10-bfce-bb46f62a77da',
+        'cs_ang_sda.geojson' => '17ce5f5a-c6b1-454b-bedb-97d29be31943',
+        'cs_sta_sda.geojson' => '957145e9-2759-4951-91d4-3cc3bc06749f',
+    ];
+
+    /**
+     * Import des limites administratives (tout le Québec) depuis couches.json + GeoJSON WGS84
+     * (directive #652). Chaque découpage dont un fichier est présent est remplacé en entier ;
+     * tous les fichiers sont lus et validés avant la transaction unique (tout ou rien).
+     *
+     * @return array<string,array{territoires:int,polygones:int}> par découpage importé
+     */
+    public function importerLimites(string $dir): array
+    {
+        $dir = rtrim($dir, '/\\');
+        $manifest = json_decode((string) @file_get_contents("{$dir}/couches.json"), true);
+        if (!is_array($manifest['couches'] ?? null)) {
+            throw new \RuntimeException("couches.json absent ou invalide dans {$dir}");
+        }
+        $provenance = [];
+        foreach ($manifest['couches'] as $ordre => $c) {
+            $id = (string) ($c['id'] ?? '');
+            if (in_array($id, CarteFicheService::COUCHES_LIMITES, true)) {
+                $provenance[$id] = [$c, 100 + $ordre];
+            }
+        }
+
+        // 1. Lecture et validation (avant toute écriture).
+        $lots = [];
+        $bilan = [];
+        foreach (self::FICHIERS_LIMITES as $id => $choix) {
+            $fichiers = null;
+            foreach ($choix as $jeu) {
+                if (file_exists("{$dir}/{$jeu[0]}")) {
+                    $fichiers = array_values(array_filter($jeu, fn ($f) => file_exists("{$dir}/{$f}")));
+                    break;
+                }
+            }
+            if ($fichiers === null) {
+                ($this->out)("  {$id} : aucun fichier → découpage inchangé");
+                continue;
+            }
+            if (!isset($provenance[$id])) {
+                throw new \RuntimeException("{$id} : entrée absente de couches.json");
+            }
+            $lignes = [];
+            $codes = [];
+            foreach ($fichiers as $f) {
+                foreach (self::lireFeatures("{$dir}/{$f}") as $i => $feat) {
+                    $p = is_array($feat['properties'] ?? null) ? $feat['properties'] : [];
+                    $code = self::premierChamp($p, self::CHAMPS_CODE);
+                    $nom  = self::premierChamp($p, self::CHAMPS_NOM);
+                    $polys = self::polygones($feat['geometry'] ?? null);
+                    if ($code === null || $nom === null || $polys === []) {
+                        throw new \RuntimeException("{$f} : objet {$i} invalide (code, nom et géométrie polygonale requis)");
+                    }
+                    foreach ($polys as $anneaux) {
+                        $b = [INF, INF, -INF, -INF];
+                        self::etendre($b, ['type' => 'Polygon', 'coordinates' => $anneaux]);
+                        $lignes[] = [$code, $nom, self::wkbPolygone($anneaux), $b];
+                    }
+                    $codes[$code] = true;
+                }
+            }
+            $lots[$id] = $lignes;
+            ($this->out)(sprintf('  %s : %d territoire(s), %d polygone(s) lus (%s)', $id, count($codes), count($lignes), implode(' + ', $fichiers)));
+            $bilan[$id] = ['territoires' => count($codes), 'polygones' => count($lignes)];
+        }
+        if ($lots === []) {
+            throw new \RuntimeException('Aucun fichier de limites (' . implode(', ', array_keys(self::FICHIERS_LIMITES)) . ") dans {$dir}");
+        }
+
+        // 2. Écriture transactionnelle : provenance + remplacement complet de chaque découpage.
+        $this->db->beginTransaction();
+        try {
+            foreach ($lots as $id => $lignes) {
+                [$c, $ordre] = $provenance[$id];
+                $this->upsertCouche($id, $c, $ordre);
+                $this->db->prepare('DELETE FROM carte_limites WHERE couche_id = ?')->execute([$id]);
+                $lot = [];
+                $octets = 0;
+                foreach ($lignes as $l) {
+                    if ($lot !== [] && (count($lot) >= self::BATCH || $octets + strlen($l[2]) > self::BATCH_OCTETS)) {
+                        $this->insererLimites($id, $lot);
+                        [$lot, $octets] = [[], 0];
+                    }
+                    $lot[] = $l;
+                    $octets += strlen($l[2]);
+                }
+                if ($lot !== []) {
+                    $this->insererLimites($id, $lot);
+                }
+            }
+            $this->db->commit();
+            return $bilan;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    private function insererLimites(string $couche, array $lot): void
+    {
+        $sql = 'INSERT INTO carte_limites (couche_id, code, nom, geom, min_lon, min_lat, max_lon, max_lat) VALUES '
+             . implode(',', array_fill(0, count($lot), '(?, ?, ?, ST_GeomFromWKB(UNHEX(?), 4326), ?, ?, ?, ?)'));
+        $params = [];
+        foreach ($lot as [$code, $nom, $wkb, $b]) {
+            array_push($params, $couche, $code, $nom, bin2hex($wkb), $b[0], $b[1], $b[2], $b[3]);
+        }
+        $this->db->prepare($sql)->execute($params);
+    }
+
+    /**
+     * Télécharge les 3 fichiers officiels du MEQ dans $dir et met à jour la provenance de
+     * css_fr / css_en dans couches.json (date du jeu sur CKAN, date d'ingestion du jour).
+     * Le MEQ met ces territoires à jour chaque mois (directive #652).
+     */
+    public function telechargerMeq(string $dir): void
+    {
+        $dir = rtrim($dir, '/\\');
+        $manifestPath = "{$dir}/couches.json";
+        $manifest = json_decode((string) @file_get_contents($manifestPath), true);
+        if (!is_array($manifest['couches'] ?? null)) {
+            throw new \RuntimeException("couches.json absent ou invalide dans {$dir}");
+        }
+        foreach (self::MEQ_RESSOURCES as $fichier => $ressource) {
+            $corps = self::telecharger(self::MEQ_URL . "/{$ressource}/download/{$fichier}");
+            $fc = json_decode($corps, true);
+            if (($fc['type'] ?? '') !== 'FeatureCollection' || !is_array($fc['features'] ?? null) || $fc['features'] === []) {
+                throw new \RuntimeException("{$fichier} : FeatureCollection attendue");
+            }
+            unset($fc);
+            if (file_put_contents("{$dir}/{$fichier}.tmp", $corps) === false || !rename("{$dir}/{$fichier}.tmp", "{$dir}/{$fichier}")) {
+                throw new \RuntimeException("{$fichier} : écriture impossible dans {$dir}");
+            }
+            ($this->out)(sprintf('  %s : %.1f Mo téléchargés', $fichier, strlen($corps) / 1048576));
+        }
+
+        $ckan = json_decode(self::telecharger('https://www.donneesquebec.ca/recherche/api/3/action/package_show?id=' . self::MEQ_JEU), true);
+        $date = substr((string) ($ckan['result']['metadata_modified'] ?? ''), 0, 10);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            throw new \RuntimeException('Date du jeu MEQ introuvable sur CKAN');
+        }
+        foreach ($manifest['couches'] as &$c) {
+            if (in_array($c['id'] ?? '', ['css_fr', 'css_en'], true)) {
+                $c['date_donnee']    = $date;
+                $c['millesime']      = (int) substr($date, 0, 4);
+                $c['date_ingestion'] = date('Y-m-d');
+            }
+        }
+        unset($c);
+        file_put_contents($manifestPath, json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . "\n");
+        ($this->out)("  couches.json : css_fr, css_en date_donnee {$date}");
+    }
+
+    private static function telecharger(string $url): string
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => 30,
+            CURLOPT_TIMEOUT        => 600,
+            CURLOPT_USERAGENT      => 'cmem2-api carte_ouverte',
+        ]);
+        $corps = curl_exec($ch);
+        $code  = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err   = curl_error($ch);
+        curl_close($ch);
+        if (!is_string($corps) || $code !== 200) {
+            throw new \RuntimeException("Téléchargement en échec ({$code}) : {$url}" . ($err ? " — {$err}" : ''));
+        }
+        return $corps;
+    }
+
+    /**
+     * Objets d'une FeatureCollection. Format ogr2ogr (un objet par ligne, ouverture « { » seule
+     * sur la première ligne) lu ligne à ligne : la copie des municipalités pèse 115 Mo ;
+     * sinon décodage complet (fichiers MEQ, une seule ligne de 6 à 19 Mo).
+     *
+     * @return \Generator<int,array>
+     */
+    private static function lireFeatures(string $path): \Generator
+    {
+        $h = fopen($path, 'r');
+        if ($h === false) {
+            throw new \RuntimeException(basename($path) . ' : lecture impossible');
+        }
+        try {
+            if (rtrim((string) fgets($h), "\r\n") === '{') {
+                $i = 0;
+                while (($l = fgets($h)) !== false) {
+                    $l = rtrim($l, " \t\r\n");
+                    if (!str_starts_with($l, '{')) {
+                        continue; // en-tête, « ] » et « } » de fin
+                    }
+                    $f = json_decode(rtrim($l, ','), true);
+                    if (($f['type'] ?? '') !== 'Feature') {
+                        throw new \RuntimeException(basename($path) . " : objet {$i} illisible");
+                    }
+                    yield $i++ => $f;
+                }
+                return;
+            }
+        } finally {
+            fclose($h);
+        }
+        $fc = json_decode((string) file_get_contents($path), true);
+        if (($fc['type'] ?? '') !== 'FeatureCollection' || !is_array($fc['features'] ?? null)) {
+            throw new \RuntimeException(basename($path) . ' : FeatureCollection attendue');
+        }
+        foreach ($fc['features'] as $i => $f) {
+            yield $i => $f;
+        }
+    }
+
+    private static function premierChamp(array $p, array $champs): ?string
+    {
+        foreach ($champs as $k) {
+            if (isset($p[$k]) && trim((string) $p[$k]) !== '') {
+                return trim((string) $p[$k]);
+            }
+        }
+        return null;
+    }
+
+    /** Polygones (listes d'anneaux) d'une géométrie GeoJSON ; lignes et points ignorés. */
+    private static function polygones(?array $g): array
+    {
+        return match ($g['type'] ?? '') {
+            'Polygon'            => ($g['coordinates'] ?? []) !== [] ? [$g['coordinates']] : [],
+            'MultiPolygon'       => array_values(array_filter($g['coordinates'] ?? [], fn ($p) => $p !== [])),
+            'GeometryCollection' => array_merge([], ...array_map(fn ($s) => self::polygones($s), $g['geometries'] ?? [])),
+            default              => [],
+        };
+    }
+
+    /** WKB (petit-boutiste, 2D) d'un polygone GeoJSON. */
+    private static function wkbPolygone(array $anneaux): string
+    {
+        $wkb = pack('CVV', 1, 3, count($anneaux));
+        foreach ($anneaux as $anneau) {
+            $xy = [];
+            foreach ($anneau as $pos) {
+                $xy[] = (float) $pos[0];
+                $xy[] = (float) $pos[1];
+            }
+            $wkb .= pack('V', count($anneau)) . pack('e*', ...$xy);
+        }
+        return $wkb;
     }
 
     /** Provenance d'une couche (entrée de couches.json), créée ou mise à jour. */

@@ -17,8 +17,9 @@ navigateur en phase 3. Référence des routes : [API_CARTE_OUVERTE_ENDPOINTS.jso
 ## `GET /carte/couches`
 
 Liste des couches dans l'ordre de `couches.json` (sans le champ `fichier`), avec
-`municipalites` : codes géographiques MAMH couverts (`[]` pour `ecoles`, `sante` et
-`epiceries`, qui couvrent tout le Québec). `Cache-Control: public, max-age=3600`.
+`municipalites` : codes géographiques MAMH couverts (`[]` pour `ecoles`, `sante`,
+`epiceries` et les limites administratives `regions`, `mrc`, `municipalites`, `css_fr`,
+`css_en`, qui couvrent tout le Québec). `Cache-Control: public, max-age=3600`.
 
 Champ facultatif `sources_liees` : jeux de données complémentaires à attribuer aussi
 (CC-BY, Licence du gouvernement ouvert – Canada), tableau d'objets
@@ -30,6 +31,7 @@ du MSSS), absent ailleurs ; repris tel quel de `couches.json` à l'import.
 
 | Couche | Méthode | Résultat |
 | - | - | - |
+| `territoire` | point dans polygone, tout le Québec | `municipalite`, `mrc`, `region`, `css_fr`, `css_en` : `{code, nom}` ou `null` |
 | `zone_agricole` | point dans polygone | `dedans` |
 | `zones_inondables` | point dans polygone | `dedans`, `zones` dédoublonnées (grand courant d'abord) |
 | `milieux_humides` | point dans polygone | `dedans`, `milieux` dédoublonnés `{classe, confiance}` |
@@ -55,6 +57,14 @@ Exemple :
   "data": {
     "point": { "lon": -73.5911448, "lat": 45.7810854 },
     "couches": {
+      "territoire": {
+        "statut": "ok",
+        "municipalite": { "code": "64015", "nom": "Mascouche" },
+        "mrc": { "code": "64", "nom": "Les Moulins" },
+        "region": { "code": "14", "nom": "Lanaudière" },
+        "css_fr": { "code": "841000", "nom": "CSS des Affluents" },
+        "css_en": { "code": "885000", "nom": "CS Sir-Wilfrid-Laurier" }
+      },
       "zone_agricole": { "statut": "ok", "dedans": true },
       "zones_inondables": {
         "statut": "ok",
@@ -91,6 +101,26 @@ Exemple :
   }
 }
 ```
+
+### Territoire (`territoire`)
+
+Directive carte_ouverte #652. Section affichée en tête de la fiche ; première clé de `couches`.
+Couvre **tout le Québec**, indépendamment des municipalités importées.
+
+| Clé | Découpage (couche de `/carte/couches`) | Code |
+| - | - | - |
+| `municipalite` | `municipalites` — SDA 1/20 000 (MRNF) | `MUS_CO_GEO` (ex. `64015`) |
+| `mrc` | `mrc` — MRC et territoires équivalents (SDA) | `MRS_CO_MRC` (ex. `64`) |
+| `region` | `regions` — régions administratives (SDA) | `RES_CO_REG` (ex. `14`) |
+| `css_fr` | `css_fr` — centres de services scolaires francophones (MEQ, version SDA) | `CD_CS_FRA` |
+| `css_en` | `css_en` — commissions scolaires anglophones (MEQ, version SDA) | `CD_CS_ANG` |
+
+- Chaque clé vaut `{ code, nom }` (codes et noms officiels, tels quels), ou `null` si le point
+  n'est dans aucun territoire de ce découpage (plan d'eau, Ontario dans l'emprise du Québec…).
+- Les 3 commissions à statut particulier (crie, Kativik, Littoral, code `CD_CS_STA`) desservent
+  tous les élèves de leur territoire : elles apparaissent à la fois dans `css_fr` et `css_en`.
+- `statut: indisponible` (sans autre clé) tant qu'un des 5 découpages n'est pas importé, ou en
+  cas d'erreur : un `null` serait alors trompeur.
 
 ### Services à proximité (`ecoles`, `sante`, `epiceries`)
 
@@ -174,7 +204,33 @@ Le dossier contient `couches.json` (entrées `ecoles`, `sante`, `epiceries`) et
 `services_ecoles.geojson`, `services_sante.geojson`, `services_epiceries.geojson`
 (points WGS84, propriétés `id`, `cat`, `nom`, `adresse`, `langue` pour les écoles).
 Chaque couche présente est **remplacée** en entier (transaction) ; un fichier absent laisse la
-couche inchangée. Aucun traitement géo lourd côté serveur (reprojection, découpage, simplification et
+couche inchangée.
+
+Limites administratives (tout le Québec, directive carte_ouverte #652) :
+
+```bash
+php src/carte_ouverte/cli/import_couches.php --limites --dir=/chemin/donnees/limites
+php src/carte_ouverte/cli/import_couches.php --limites --dir=/chemin/donnees/limites --telecharger-meq
+```
+
+| Fichier | Découpage |
+| - | - |
+| `couches.json` | provenance des 5 découpages (entrées `regions`, `mrc`, `municipalites`, `css_fr`, `css_en`) |
+| `regions.geojson`, `mrc.geojson`, `municipalites.geojson` | SDA, copies `carte_ouverte/data/limites/` (propriétés `code`, `nom`) |
+| `cs_fra_sda.geojson`, `cs_ang_sda.geojson`, `cs_sta_sda.geojson` | fichiers officiels du MEQ ; `cs_sta` ajouté aux deux |
+| `css_fr.geojson`, `css_en.geojson` | à défaut des fichiers MEQ : copies carte_ouverte (`code`, `nom`) |
+
+Les propriétés natives du SDA et du MEQ sont aussi reconnues. Les fichiers au format ogr2ogr
+(un objet par ligne) sont lus ligne à ligne : la copie des municipalités pèse 115 Mo. Tous les
+fichiers sont validés avant d'écrire, puis chaque découpage présent est **remplacé** en entier,
+dans une seule transaction (tout ou rien) ; un fichier absent laisse le découpage inchangé.
+
+`--telecharger-meq` télécharge d'abord les 3 fichiers du MEQ (données Québec) dans le dossier et
+met à jour `date_donnee`, `millesime` et `date_ingestion` de `css_fr` / `css_en` dans son
+`couches.json` : le MEQ met ces territoires à jour chaque mois. Le SDA se met à jour en
+remplaçant les 3 copies carte_ouverte puis en relançant `--limites`.
+
+Aucun traitement géo lourd côté serveur (reprojection, découpage, simplification et
 lecture de raster faits en amont par carte_ouverte).
 
 ## Stockage et calcul
@@ -191,6 +247,12 @@ lecture de raster faits en amont par carte_ouverte).
   `carte_ouverte/src/lib/geo.ts`. Les polygones candidats sont lus en WKB et testés anneau par
   anneau : un seul polygone de feux de forêt peut peser 6,9 Mo, et les tableaux GeoJSON décodés
   dépassaient la limite mémoire web. `ST_Contains` côté MariaDB est écarté (21 s sur ces polygones).
+- Limites administratives : table `carte_limites` (migration `20261206_carte_limites.sql`),
+  une ligne par polygone (les MultiPolygon sont éclatés à l'import, même code sur plusieurs
+  lignes), rectangle englobant indexé `(couche_id, min_lat, max_lat, min_lon, max_lon)` et
+  index spatial. Les candidats sont lus sans géométrie, plus petits rectangles d'abord, puis le
+  WKB de chacun un à un (jusqu'à 10 Mo pour un territoire non organisé) jusqu'au premier qui
+  contient le point.
 - Municipalités : préfiltre par l'index spatial de `carte_municipalites`. MariaDB 10.11 lève
   parfois l'erreur 1207 sur une recherche R-tree : la requête est alors rejouée sans cet index.
 

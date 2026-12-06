@@ -12,6 +12,12 @@
  *     (vague régionale : municipalites.json + un dossier <code>/ par municipalité,
  *      chaque municipalité importée comme --municipalite ; un échec n'arrête pas les
  *      suivantes, sortie 1 s'il y en a — directive #635)
+ *   php src/carte_ouverte/cli/import_couches.php --limites --dir=/chemin/vers/limites [--telecharger-meq]
+ *     (limites administratives, tout le Québec : couches.json + regions, mrc, municipalites
+ *      .geojson (copies carte_ouverte, code + nom) et cs_fra/cs_ang/cs_sta_sda.geojson (MEQ) ;
+ *      chaque découpage présent est remplacé en entier, tout ou rien — directive #652.
+ *      --telecharger-meq rafraîchit d'abord les 3 fichiers MEQ et leur provenance : mise à
+ *      jour mensuelle des territoires scolaires)
  *
  * Ré-exécutable : la municipalité est remplacée en entier (transaction).
  * Les fichiers arrivent par SFTP, hors dépôt ; aucun traitement géo lourd ici
@@ -30,7 +36,7 @@ require_once dirname(__DIR__) . '/autoloader.php';
 
 use CarteOuverte\Services\CarteImportService;
 
-$opts = getopt('', ['municipalite:', 'dir:', 'supprimer:', 'services', 'vague:']);
+$opts = getopt('', ['municipalite:', 'dir:', 'supprimer:', 'services', 'vague:', 'limites', 'telecharger-meq']);
 $say  = function (string $l): void {
     fwrite(STDOUT, $l . PHP_EOL);
 };
@@ -106,9 +112,25 @@ try {
         exit(0);
     }
 
+    if (isset($opts['limites'])) {
+        if ($dir === '' || !is_dir($dir)) {
+            fwrite(STDERR, "Usage : --limites --dir=<dossier> [--telecharger-meq]\n");
+            exit(2);
+        }
+        $t0 = microtime(true);
+        if (isset($opts['telecharger-meq'])) {
+            $say("Téléchargement des territoires scolaires (MEQ) dans {$dir}");
+            $service->telechargerMeq($dir);
+        }
+        $say("Import des limites administratives (tout le Québec) depuis {$dir}");
+        $service->importerLimites($dir);
+        $say(sprintf('Terminé en %.1f s, mémoire max %d Mo', microtime(true) - $t0, memory_get_peak_usage(true) / 1048576));
+        exit(0);
+    }
+
     $code = (string) ($opts['municipalite'] ?? '');
     if (!CarteImportService::codeValide($code) || $dir === '' || !is_dir($dir)) {
-        fwrite(STDERR, "Usage : --municipalite=<code> --dir=<dossier>  |  --supprimer=<code>  |  --services --dir=<dossier>  |  --vague=<dossier>\n");
+        fwrite(STDERR, "Usage : --municipalite=<code> --dir=<dossier>  |  --supprimer=<code>  |  --services --dir=<dossier>  |  --vague=<dossier>  |  --limites --dir=<dossier> [--telecharger-meq]\n");
         exit(2);
     }
 
