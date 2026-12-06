@@ -227,7 +227,8 @@ dans une seule transaction (tout ou rien) ; un fichier absent laisse le découpa
 
 `--telecharger-meq` télécharge d'abord les 3 fichiers du MEQ (données Québec) dans le dossier et
 met à jour `date_donnee`, `millesime` et `date_ingestion` de `css_fr` / `css_en` dans son
-`couches.json` : le MEQ met ces territoires à jour chaque mois. Le SDA se met à jour en
+`couches.json` : le MEQ met ces territoires à jour chaque mois. Planifié le 5 de chaque mois sur dev
+puis prod (voir `docs/cron.md`). Le SDA se met à jour en
 remplaçant les 3 copies carte_ouverte puis en relançant `--limites`.
 
 Aucun traitement géo lourd côté serveur (reprojection, découpage, simplification et

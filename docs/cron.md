@@ -1,6 +1,6 @@
 # Tâches Cron — cmem2_API
 
-Snapshot du crontab serveur (`lmdkhdg5@15.235.14.237:27`), relevé le 2026-07-15.
+Snapshot du crontab serveur (`lmdkhdg5@15.235.14.237:27`), relevé le 2026-12-06 (`MAILTO` et `SHELL=/bin/bash` en tête ; copie `~/carte_donnees/crontab.bak-20261206` avant l'ajout des limites).
 
 ## Tâches actuelles
 
@@ -11,16 +11,17 @@ Snapshot du crontab serveur (`lmdkhdg5@15.235.14.237:27`), relevé le 2026-07-15
 | 5 | 0 | * | * | * | `find /home/lmdkhdg5/logs/ -name "notifications-*.log" -mtime +2 -delete` |
 | 0 | 3 | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/cmem2.journauxdebord.com/src/cron/maintenance.php >> /home/lmdkhdg5/logs/maintenance-$(date +\%Y-\%m-\%d).log 2>&1` |
 | 5 | 3 | * | * | * | `find /home/lmdkhdg5/logs/ -name "maintenance-*.log" -mtime +7 -delete` |
-| 10 | 3 | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/cmem2.journauxdebord.com/src/cron/expire_playstore.php >> /home/lmdkhdg5/logs/cron.log 2>&1` |
-| 20 | 3 | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/cmem2.journauxdebord.com/src/cron/expire_stripe.php >> /home/lmdkhdg5/logs/cron.log 2>&1` |
-| * | * | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/dev-cmem2.journauxdebord.com/src/notifications/send_email_notifications.php >> /home/lmdkhdg5/logs/dev-notifications-$(date +\%Y-\%m-\%d).log 2>&1` |
+| */5 | * | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/cmem2.journauxdebord.com/src/push/send_push_notifications.php >> /home/lmdkhdg5/logs/push-$(date +\%Y-\%m-\%d).log 2>&1` |
+| 0 | 4 | * | * | * | `/usr/local/bin/php /home/lmdkhdg5/cmem2.journauxdebord.com/src/cron/booking_regenerate.php >> /home/lmdkhdg5/logs/booking-$(date +\%Y-\%m-\%d).log 2>&1` |
+| 15 | 4 | 5 | * | * | `cd /home/lmdkhdg5/dev-cmem2.journauxdebord.com && /usr/local/bin/php src/carte_ouverte/cli/import_couches.php --limites --dir=/home/lmdkhdg5/carte_donnees/limites --telecharger-meq >> /home/lmdkhdg5/logs/carte_limites_dev.log 2>&1` |
+| 45 | 4 | 5 | * | * | `cd /home/lmdkhdg5/cmem2.journauxdebord.com && /usr/local/bin/php src/carte_ouverte/cli/import_couches.php --limites --dir=/home/lmdkhdg5/carte_donnees/limites --telecharger-meq >> /home/lmdkhdg5/logs/carte_limites_prod.log 2>&1` |
 
 ## Notes
 
 - Le lock file (`sys_get_temp_dir() . '/cmem2_maintenance.lock'`) empêche une exécution
   concurrente si les deux créneaux se chevauchaient dans le temps — pas le cas ici (`0 3` et
   `25 3` sont séquentiels), donc les deux tournent bien l'une après l'autre, en double.
-- `notifications/send_email_notifications.php` tourne **chaque minute** sur prod et dev — ce
+- `notifications/send_email_notifications.php` tourne **chaque minute** sur prod (plus sur dev) — ce
   n'est pas un cron cmem2_API géré via `src/cron/maintenance.php`, à ne pas confondre.
 - Référence complète du script maintenance : `src/cron/maintenance.php` (en-tête du fichier).
 
@@ -86,3 +87,16 @@ php src/cron/purge_accounts.php --json      # rapport machine
 
 > Avant la première exécution réelle en production, lancer `--dry-run` : la purge traitera d'un
 > seul coup tous les comptes soft-deleted de plus de 30 jours accumulés jusque-là.
+
+## Limites administratives carte_ouverte (#652)
+
+Le 5 de chaque mois, dev à 04:15 puis prod à 04:45 : `import_couches.php --limites --telecharger-meq`
+télécharge les 3 fichiers de territoires scolaires du MEQ (données Québec, mis à jour chaque mois)
+dans `~/carte_donnees/limites/`, met à jour leur provenance dans son `couches.json`, puis
+réimporte les 5 découpages (≈ 25 s, 335 Mo). Les copies SDA (régions, MRC, municipalités) du même
+dossier ne changent pas : leur mise à jour passe par un nouveau dépôt de carte_ouverte.
+
+- Journaux : `~/logs/carte_limites_dev.log`, `~/logs/carte_limites_prod.log` (ajout, sans rotation :
+  quelques lignes par mois).
+- Échec (téléchargement, fichier invalide) : sortie 1, transaction annulée, données inchangées.
+- Relance manuelle : même commande, depuis le dossier de l'app cible (son `.env`).
