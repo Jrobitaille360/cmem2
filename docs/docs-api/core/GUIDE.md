@@ -393,7 +393,7 @@ lesquelles, pour qu'un usager puisse quitter une application sans perdre les aut
 
 Le client envoie son `app_id` : champ `app_id` du corps (ou de la query), sinon en-tête
 `X-App-Id`. Le champ a priorité. Valeurs acceptées : `cmemweb`, `puzzle`, `xmgame`,
-`jesaisquand`, `carteouverte`.
+`jesaisquand`, `carteouverte`, `kestyon`.
 
 | Où | Effet |
 | - | - |

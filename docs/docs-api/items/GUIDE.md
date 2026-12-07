@@ -57,7 +57,7 @@ Obtenir un token → `POST /auth/login`.
 | - | - | - |
 | `id` | integer | Identifiant unique |
 | `owner_user_id` | integer | Propriétaire |
-| `app_id` | string \| null | Application propriétaire (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`, `carteouverte`) ; `null` = non rattaché. Fixé à la création, non modifiable |
+| `app_id` | string \| null | Application propriétaire (`cmemweb`, `puzzle`, `xmgame`, `jesaisquand`, `carteouverte`, `kestyon`) ; `null` = non rattaché. Fixé à la création, non modifiable |
 | `access` | string | `private` \| `public` \| `share` |
 | `categories` | array | Tableau de chaînes ex. `["alpha","beta"]` |
 | `json_item` | any | Contenu libre (objet, tableau, null…) |
@@ -113,7 +113,7 @@ Liste des items accessibles à l'utilisateur courant.
 | `access` | `private` \| `public` \| `share` | — | Filtre par mode d'accès |
 | `category` | `alpha` ou `alpha,beta,gamma` | — | OR par défaut — voir aussi `category_match` |
 | `category_match` | `any` \| `all` | `any` | `all` active le mode AND (item doit avoir toutes les valeurs) |
-| `app_id` | `cmemweb` \| `puzzle` \| `xmgame` \| `jesaisquand` \| `carteouverte` | — | Items de cette application seulement. Paramètre explicite uniquement : l'en-tête `X-App-Id` ne filtre pas. Inconnu → `422` |
+| `app_id` | `cmemweb` \| `puzzle` \| `xmgame` \| `jesaisquand` | `carteouverte` | `kestyon` |\| `carteouverte` | — | Items de cette application seulement. Paramètre explicite uniquement : l'en-tête `X-App-Id` ne filtre pas. Inconnu → `422` |
 | `limit` | entier | 50 | Maximum 200 |
 | `offset` | entier | 0 | Décalage pour la pagination |
 

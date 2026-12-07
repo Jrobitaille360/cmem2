@@ -24,7 +24,7 @@
             "access": "string (private|public|share) — optionnel",
             "category": "string — une ou plusieurs catégories séparées par virgule ; OR par défaut",
             "category_match": "string (any|all) — défaut 'any' ; 'all' active le mode AND",
-            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand|carteouverte) — optionnel ; items de cette application seulement ; l'en-tête X-App-Id ne filtre pas",
+            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand|carteouverte|kestyon) — optionnel ; items de cette application seulement ; l'en-tête X-App-Id ne filtre pas",
             "limit": "integer — défaut 50, max 200",
             "offset": "integer — défaut 0"
           },
@@ -46,7 +46,7 @@
             "access": "string (private|public|share) — défaut 'private'",
             "categories": "array de strings — optionnel",
             "json_item": "any — blob JSON arbitraire, optionnel",
-            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand|carteouverte) — optionnel ; sinon en-tête X-App-Id ; absent → null ; non modifiable ensuite"
+            "app_id": "string (cmemweb|puzzle|xmgame|jesaisquand|carteouverte|kestyon) — optionnel ; sinon en-tête X-App-Id ; absent → null ; non modifiable ensuite"
           },
           "response": {
             "item": "object — item créé complet"

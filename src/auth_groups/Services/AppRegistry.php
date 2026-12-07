@@ -17,6 +17,7 @@ final class AppRegistry
         'xmgame',
         'jesaisquand',
         'carteouverte',
+        'kestyon',
     ];
 
     public static function isKnown(?string $appId): bool
