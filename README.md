@@ -1,6 +1,6 @@
 ﻿# cmem2 API
 
-![Version](https://img.shields.io/badge/version-2.30.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.31.0-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-purple.svg)
 ![Status](https://img.shields.io/badge/status-production%20ready-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-orange.svg)
@@ -45,7 +45,7 @@ cmem2 API fournit :
 - **Modules** : Registre de modules activables — gating par plan, toggle usager
 - **IA** : Proxy IA — résumé d'agenda via `POST /ai/summarize`, gating par module `ia`, budget mensuel en dollars (`GET /ai/usage`)
 - **Assistant** : Chat avec Claude (JSON / SSE), consentement Loi 25, outils tâches et rappels, SMTP par usager, résumé quotidien par courriel
-- **Carte ouverte** : Fiche publique d'un point (zone agricole, zones inondables, milieux humides, feux de forêt, internet) et services à proximité (écoles, santé, épiceries), provenance des sources
+- **Carte ouverte** : Fiche publique d'un point (territoire, zone agricole, zones inondables, milieux humides, feux de forêt, internet), services à proximité (écoles, santé, épiceries), travaux routiers à 500 m et projets du PQI, provenance des sources
 - **App words** : Listes de mots validés partagées par application (Wondloop « Mot du jour »), ajouts invités revérifiés sur Wiktionary
 
 ## Technologies
@@ -71,7 +71,7 @@ composer install
 Créer la base de données :
 
 ```bash
-mysql -u root -p < docs/v-2-30-0/build_DB-v-2.30.0.sql
+mysql -u root -p < docs/v-2-31-0/build_DB-v-2.31.0.sql
 ```
 
 Configurer l'environnement :
@@ -164,7 +164,7 @@ cmem2_API/
 │   │   ├── Validators/        # QuizValidator
 │   │   └── Routing/
 │   ├── jesaisquand/           # Plugin « Je sais quand » — paquets, multijoueur, admin cartes
-│   ├── carte_ouverte/         # Fiche publique d'un point, services à proximité, import CLI
+│   ├── carte_ouverte/         # Fiche publique d'un point, services, travaux routiers, import CLI
 │   ├── app_words/             # Listes de mots validés par application
 │   ├── assistant/             # Chat Claude, SMTP par usager, résumé quotidien
 │   ├── items/                 # Gestionnaire générique d'items
@@ -371,7 +371,8 @@ Voir [docs/docs-api/jesaisquand/GUIDE.md](docs/docs-api/jesaisquand/GUIDE.md) po
 | Méthode | Endpoint | Description | Auth |
 | --- | --- | --- | --- |
 | GET | `/carte/couches` | Couches, provenance (`sources_liees` facultatif), municipalités couvertes | Non |
-| GET | `/carte/fiche?lon=&lat=` | Croisement d'un point avec les couches « terrain » et services à proximité | Non |
+| GET | `/carte/fiche?lon=&lat=` | Croisement d'un point : territoire, couches « terrain », services, travaux routiers, projets du PQI | Non |
+| GET | `/carte/travaux` | Chantiers en cours ou à venir, GeoJSON brut (gzip) | Non |
 
 Voir [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) pour la référence complète.
 
@@ -448,7 +449,7 @@ Voir [docs/docs-api/booking/GUIDE.md](docs/docs-api/booking/GUIDE.md) pour la r�
 | Carte ouverte | [docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) |
 | App words | [docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json](docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json) | [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) |
 
-Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-30-0/build_DB-v-2.30.0.sql](docs/v-2-30-0/build_DB-v-2.30.0.sql)
+Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-31-0/build_DB-v-2.31.0.sql](docs/v-2-31-0/build_DB-v-2.31.0.sql)
 
 ## Tests
 
@@ -511,6 +512,7 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] SMTP par usager pour les rappels courriel — `/assistant/smtp`, mot de passe chiffré, repli SMTP système (tasks cmem #252-#254) (v2.24.0)
 - [x] Résumé quotidien par courriel du module Assistant, `users.timezone_mode` (v2.30.0)
 - [x] Carte ouverte — fiche publique d'un point et services à proximité (directives carte_ouverte #595, #613, #625) (v2.30.0)
+- [x] Carte ouverte — section Territoire, vagues régionales (Québec complet), travaux routiers et projets du PQI (directives carte_ouverte #635–#670) (v2.31.0)
 - [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
@@ -520,4 +522,4 @@ MIT — voir [LICENSE](LICENSE). Dépendances tierces : [THIRD_PARTY_LICENSES.md
 
 ---
 
-**Version** : 2.30.0 · **Mis à jour** : 2026-12-04 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
+**Version** : 2.31.0 · **Mis à jour** : 2026-12-07 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)

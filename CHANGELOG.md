@@ -9,6 +9,8 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.31.0] — 2026-12-07
+
 ### Ajouté
 
 - `carte_ouverte` — phase 9, travaux routiers et projets du PQI (directive carte_ouverte #670). Nouvelle CLI `import_travaux.php` (`--source=<id>[,…]`, `--toutes`, `--fichier`, `--surveiller`) : ingestion de 6 sources de chantiers (MTMD, Montréal, Québec WZDx, Laval, Saguenay, Trois-Rivières) et du tableau de bord du PQI (CSV le plus récent par CKAN), toutes CC-BY 4.0 ; normalisation au modèle commun (dates UTC, géométries simplifiées à ~5 m), remplacement par source en transaction, purge des chantiers terminés, source en échec conservée avec erreur notée. Minimisation : Montréal `organizationname`/`submittercategory`, Laval `RESPONSABLE` et Trois-Rivières `DESCRIPTION` (noms de personnes) jamais stockés. `GET /carte/fiche` : `couches.travaux` (500 m, 20 au plus, triés par distance, `couverture_municipale` pour 66023/23027/65005/94068/37067, directions WZDx fusionnées) et `couches.projets_pqi` (par nom de municipalité SDA, lieux multiples éclatés, alias Jonquière/Chicoutimi/La Baie… → Saguenay, « En service » exclu, 30 au plus). Nouvelle route `GET /carte/travaux` : GeoJSON brut `application/geo+json` sans enveloppe, `max-age=3600`, gzip (≈ 700 → 100 Ko). `GET /carte/couches` : 7 entrées de provenance. `--surveiller` : alerte journalisée (exit 3) au-delà de 48 h (PQI : 8 j). Migration `docs/20261207_carte_travaux.sql` (4 tables), appliquée sur dev (2026-12-07). Lignes de cron prévues dans `docs/cron.md` (pas encore installées). Test `test_carte_travaux.php` (100 contrôles).
