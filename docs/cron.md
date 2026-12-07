@@ -103,8 +103,8 @@ dossier ne changent pas : leur mise à jour passe par un nouveau dépôt de cart
 
 ## Travaux routiers et PQI carte_ouverte (#670)
 
-> **À installer** (pas encore dans le crontab réel) : lignes prévues ci-dessous, à ajouter au
-> crontab avec la mise en production de la phase 9. Dev d'abord, prod ensuite.
+Installé le 2026-12-07 (v2.31.0), dev et prod ; crontab précédent sauvegardé dans
+`~/crontab.bak-20261207` sur le serveur.
 
 `import_travaux.php` télécharge et remplace chaque source (voir
 [GUIDE carte_ouverte](docs-api/carte_ouverte/GUIDE.md#travaux-et-pqi-ingestion-planifiée)).
