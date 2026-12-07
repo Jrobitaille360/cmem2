@@ -100,3 +100,31 @@ dossier ne changent pas : leur mise à jour passe par un nouveau dépôt de cart
   quelques lignes par mois).
 - Échec (téléchargement, fichier invalide) : sortie 1, transaction annulée, données inchangées.
 - Relance manuelle : même commande, depuis le dossier de l'app cible (son `.env`).
+
+## Travaux routiers et PQI carte_ouverte (#670)
+
+> **À installer** (pas encore dans le crontab réel) : lignes prévues ci-dessous, à ajouter au
+> crontab avec la mise en production de la phase 9. Dev d'abord, prod ensuite.
+
+`import_travaux.php` télécharge et remplace chaque source (voir
+[GUIDE carte_ouverte](docs-api/carte_ouverte/GUIDE.md#travaux-et-pqi-ingestion-planifiée)).
+Durée totale ≈ 8 s (Laval, 42 Mo, ≈ 4 s), mémoire < 512 Mo.
+
+| Minute | Heure | Jour | Mois | Jour sem. | Commande (`$APP` = dossier de l'app, `$L` = `/home/lmdkhdg5/logs`) |
+| - | - | - | - | - | - |
+| 10 | * | * | * | * | dev : `cd $APP && php src/carte_ouverte/cli/import_travaux.php --source=mtmd,quebec,saguenay >> $L/carte_travaux_dev-$(date +\%Y-\%m-\%d).log 2>&1` |
+| 20 | 5 | * | * | * | dev : `… --source=montreal,laval,trois_rivieres >> (même journal)` |
+| 30 | 5 | * | * | 1 | dev : `… --source=pqi >> (même journal)` |
+| 40 | * | * | * | * | prod : `cd $APP && php src/carte_ouverte/cli/import_travaux.php --source=mtmd,quebec,saguenay >> $L/carte_travaux_prod-$(date +\%Y-\%m-\%d).log 2>&1` |
+| 50 | 5 | * | * | * | prod : `… --source=montreal,laval,trois_rivieres >> (même journal)` |
+| 0 | 6 | * | * | 1 | prod : `… --source=pqi >> (même journal)` |
+| 15 | 7 | * | * | * | prod : `cd $APP && out=$(php src/carte_ouverte/cli/import_travaux.php --surveiller) \|\| echo "$out"` |
+| 10 | 0 | * | * | * | `find $L -name "carte_travaux_*.log" -mtime +7 -delete` |
+
+- Surveillance : `--surveiller` journalise un avertissement (journal de l'API) et sort en `3`
+  pour toute source sans ingestion réussie depuis 48 h (PQI : 8 jours). La ligne de prod
+  n'écrit rien quand tout va bien : en cas d'alerte, la sortie part par courriel (`MAILTO`).
+- Échec d'une source : sortie 1, ses données et sa date restent ; les autres sources de la
+  même ligne sont quand même ingérées.
+- Relance manuelle : `import_travaux.php --source=<id>` (ou `--toutes`) depuis le dossier de
+  l'app cible.

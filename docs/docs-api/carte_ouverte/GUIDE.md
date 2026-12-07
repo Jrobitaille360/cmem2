@@ -40,13 +40,15 @@ du MSSS), absent ailleurs ; repris tel quel de `couches.json` à l'import.
 | `ecoles` | le plus proche par (`cat`, `langue`), 50 km au plus | `proches` `[{cat, langue, nom, adresse, distance_m}]` |
 | `sante` | le plus proche par `cat` (`urgence`, `clsc`), 50 km au plus | `proches` `[{cat, nom, adresse, distance_m}]` |
 | `epiceries` | le plus proche (`cat` = `epicerie`), 50 km au plus | `proches` `[{cat, nom, adresse, distance_m}]` |
+| `travaux` | chantiers en cours ou à venir, 500 m au plus, 20 au plus | `rayon_m`, `couverture_municipale`, `chantiers` `[{source, id, nature, entrave, localisation, debut, fin, distance_m}]` |
+| `projets_pqi` | projets du PQI de la municipalité du point, 30 au plus | `municipalite`, `projets` `[{no, nom, etat, secteur, nature, cout_total_m, mise_en_service, organisme}]` |
 
 - Chaque couche porte `statut` : `ok`, ou `indisponible` si sa donnée manque pour la
   municipalité ou est en erreur. Une couche indisponible n'empêche pas les autres.
 - Point hors de toute municipalité importée : `200`, les 5 couches « terrain » `indisponible` ;
   les 3 couches de services restent calculées (voir ci-dessous).
 - `lon`/`lat` absents, non numériques ou hors de l'emprise du Québec : `422`.
-- `Cache-Control: public, max-age=86400`.
+- `Cache-Control: public, max-age=3600` (une heure : la fiche porte des données vivantes, #670).
 
 Exemple :
 
@@ -159,6 +161,115 @@ Territoires de plus de 2 000 km² : couches limitées aux abords des unités du 
 La liste à jour est le champ
 `municipalites` de chaque couche dans `GET /carte/couches`.
 
+### Travaux routiers (`travaux`)
+
+Phase 9 (directive carte_ouverte #670). Chantiers **en cours ou à venir** (fin nulle ou
+postérieure à maintenant) à **500 m** au plus du point : distance au point le plus proche de la
+géométrie (ligne, polygone : 0 à l'intérieur, point), géométries simplifiées à ~5 m. Triés par
+distance, **20** au plus.
+
+```json
+{
+  "statut": "ok",
+  "rayon_m": 500,
+  "couverture_municipale": true,
+  "chantiers": [
+    {
+      "source": "montreal",
+      "id": "6722842681073d0019ed46ca",
+      "nature": "Construction/rénovation avec excavation",
+      "entrave": null,
+      "localisation": "Rue Wellington",
+      "debut": "2026-11-30T05:00:00Z",
+      "fin": "2027-02-28T04:59:59Z",
+      "distance_m": 140
+    }
+  ]
+}
+```
+
+| `source` | Producteur | Couverture | Ingestion |
+| - | - | - | - |
+| `mtmd` | Ministère des Transports et de la Mobilité durable | réseau du ministère, tout le Québec | horaire |
+| `quebec` | Ville de Québec (WZDx) | 23027 | horaire |
+| `saguenay` | Ville de Saguenay | 94068 | horaire |
+| `montreal` | Ville de Montréal | 66023 | quotidienne |
+| `laval` | Ville de Laval | 65005 | quotidienne |
+| `trois_rivieres` | Ville de Trois-Rivières | 37067 | quotidienne |
+
+- `couverture_municipale` : vrai si la municipalité du point (section `territoire`) publie ses
+  travaux (5 codes ci-dessus). Sinon seuls les chantiers du MTMD sont connus : le front le dit.
+- Dates ISO 8601 UTC ; `fin: null` = durée indéterminée ; `nature`, `entrave`, `localisation`
+  peuvent être `null`.
+- Un même chantier publié une fois par direction (même source, nature, localisation et dates,
+  courant dans le flux WZDx de Québec) n'apparaît qu'une fois, à la plus courte distance.
+- `statut: indisponible` si aucune source n'a jamais été ingérée.
+
+Normalisation par source :
+
+| `source` | `nature` | `entrave` | `localisation` | Dates |
+| - | - | - | - | - |
+| `mtmd` | `identificationDesTravaux` | `entrave — entraveType` | `localisation` | « AAAA/MM/JJ hh:mm:ss », heure locale |
+| `quebec` | `description` | `vehicle_impact` en français (« Fermeture partielle »…) | `road_names` | ISO ; `event_status` `completed` exclu |
+| `saguenay` | `type` | `etat` | `localisation (arrondissement)` | heure locale ; `date_fin` vide = indéterminée |
+| `montreal` | `reason_category` | `null` | `occupancy_name` | ISO ; point `longitude`/`latitude` |
+| `laval` | `NATURE_TRAVAUX` (à défaut `TYPE`) | `ENTRAVE` (à défaut `CIRCULATION`) | `LOCALISATION` | « MM/JJ/AAAA », heure locale |
+| `trois_rivieres` | `NOM_PROJET` après « - » | `TYPE_TRAVAUX` | `NOM_PROJET` avant « - » | « AAAAMMJJhhmmss » UTC |
+
+- Laval : seuls `STATUT` ∈ {`Existant`, `Proposé`} sont gardés, sans le type « Parcours -
+  Itinéraire » (itinéraires de camions, pas des chantiers). La source ne publie pas
+  d'identifiant : `id` est une empreinte stable des champs descriptifs.
+- **Minimisation** : jamais stockés ni renvoyés : Montréal `organizationname` et
+  `submittercategory`, Laval `RESPONSABLE`, Trois-Rivières `DESCRIPTION` (texte libre qui
+  contient des noms de personnes).
+
+### Projets du PQI (`projets_pqi`)
+
+Tableau de bord des projets d'infrastructures de 20 M$ et plus (Secrétariat du Conseil du
+trésor). La source n'a **pas de coordonnées** : rattachement **par municipalité**, indicatif.
+
+```json
+{
+  "statut": "ok",
+  "municipalite": "Lévis",
+  "projets": [
+    {
+      "no": "247",
+      "nom": "Hôtel-Dieu de Lévis, blocs endoscopique et opératoire et services logistiques – Agrandissement et réaménagement",
+      "etat": "En réalisation",
+      "secteur": "Santé et Services sociaux",
+      "nature": "Agrandissement et réaménagement",
+      "cout_total_m": 530.4,
+      "mise_en_service": "Septembre 2031",
+      "organisme": "Santé Québec Chaudière-Appalaches"
+    }
+  ]
+}
+```
+
+- `municipalite` : nom SDA de la municipalité du point (section `territoire`), comparé sans
+  accents ni casse au champ `localisation` du PQI. Plusieurs lieux sont éclatés (« Montréal et
+  Laval », « Delson, Sainte-Catherine et Saint-Constant », « De Grande-Anse à La Baie ») ;
+  anciens noms ramenés à Saguenay (Jonquière, Chicoutimi, La Baie, Laterrière, Shipshaw,
+  Lac-Kénogami, Canton-Tremblay).
+- État « En service » exclu. Tri : « En réalisation », « En planification », « À l'étude »,
+  puis coût décroissant ; **30** au plus. `cout_total_m` en M$, ou `null`.
+- Point hors de toute municipalité : `municipalite: null`, `projets: []`. `statut:
+  indisponible` si le PQI n'a jamais été ingéré.
+
+## `GET /carte/travaux`
+
+Couche « Travaux » de la carte : **GeoJSON brut**, `Content-Type: application/geo+json`,
+**sans enveloppe** `{ success, data }` (lu directement par MapLibre). `FeatureCollection` de
+tous les chantiers en cours ou à venir, propriétés `source`, `id`, `nature`, `entrave`,
+`localisation`, `debut`, `fin` (mêmes valeurs que la fiche, sans `distance_m`). Géométries
+simplifiées à ~5 m, coordonnées à 6 décimales.
+
+- `Cache-Control: public, max-age=3600`, CORS comme les autres routes `/carte/*`.
+- Compressé en gzip si le client envoie `Accept-Encoding: gzip` (~100 Ko au lieu de ~700 Ko
+  pour ~1 900 chantiers) ; les navigateurs le font d'eux-mêmes.
+- Seule erreur : `429 RATE_LIMITED` (corps JSON avec enveloppe).
+
 ## Import des données
 
 Les fichiers arrivent par SFTP, hors dépôt, puis :
@@ -234,6 +345,31 @@ remplaçant les 3 copies carte_ouverte puis en relançant `--limites`.
 Aucun traitement géo lourd côté serveur (reprojection, découpage, simplification et
 lecture de raster faits en amont par carte_ouverte).
 
+### Travaux et PQI (ingestion planifiée)
+
+```bash
+php src/carte_ouverte/cli/import_travaux.php --source=mtmd,quebec,saguenay          # horaire
+php src/carte_ouverte/cli/import_travaux.php --source=montreal,laval,trois_rivieres # quotidienne
+php src/carte_ouverte/cli/import_travaux.php --source=pqi                           # hebdomadaire
+php src/carte_ouverte/cli/import_travaux.php --surveiller                           # quotidienne
+php src/carte_ouverte/cli/import_travaux.php --source=<id> --fichier=<chemin>       # fichier local
+```
+
+- Chaque source est téléchargée (`User-Agent` envoyé, exigé par donnees.montreal.ca), normalisée
+  puis **remplacée en entier** dans une transaction ; les chantiers terminés de **toutes** les
+  sources sont purgés à chaque ingestion. PQI : ressource CSV la plus récente du jeu CKAN
+  `tableau-de-bord-des-projets-d-infrastructures`, `date_donnee` tirée du nom
+  (`donnees_ouvertes_tb_AAAAMMJJ.csv`).
+- **Source en échec** (téléchargement, fichier illisible) : ses données et sa date restent ;
+  l'erreur est notée dans `carte_travaux_sources` et journalisée ; sortie `1`.
+- Provenance : `carte_couches` (`travaux_mtmd`, `travaux_montreal`, `travaux_quebec`,
+  `travaux_laval`, `travaux_saguenay`, `travaux_trois_rivieres`, `projets_pqi`), écrite à
+  chaque ingestion réussie ; `date_donnee` = date de la dernière réussite (PQI : date du
+  tableau de bord).
+- `--surveiller` : alerte journalisée et sortie `3` pour toute source sans ingestion réussie
+  depuis **48 h** (PQI, hebdomadaire : **8 jours**).
+- Sorties : `0` succès, `1` source en échec, `2` usage (source inconnue), `3` alerte.
+
 ## Stockage et calcul
 
 - Tables `carte_couches`, `carte_municipalites`, `carte_couche_municipalite`, `carte_objets`
@@ -254,6 +390,11 @@ lecture de raster faits en amont par carte_ouverte).
   index spatial. Les candidats sont lus sans géométrie, plus petits rectangles d'abord, puis le
   WKB de chacun un à un (jusqu'à 10 Mo pour un territoire non organisé) jusqu'au premier qui
   contient le point.
+- Travaux : tables `carte_chantiers` (une ligne par chantier, GeoJSON simplifié, rectangle
+  englobant indexé, dates UTC), `carte_pqi_projets` et `carte_pqi_lieux` (lieux normalisés),
+  `carte_travaux_sources` (état d'ingestion) — migration `20261207_carte_travaux.sql`.
+  Distance au point le plus proche en PHP (projection locale équirectangulaire, exacte à
+  quelques centimètres près à 500 m).
 - Municipalités : préfiltre par l'index spatial de `carte_municipalites`. MariaDB 10.11 lève
   parfois l'erreur 1207 sur une recherche R-tree : la requête est alors rejouée sans cet index.
 

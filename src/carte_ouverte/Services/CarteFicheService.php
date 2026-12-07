@@ -6,8 +6,9 @@ use AuthGroups\Services\LogService;
 use CarteOuverte\Models\CarteStore;
 
 /**
- * Fiche « terrain » : croise un point WGS84 avec les 5 couches « terrain » (par municipalité)
- * et cherche les services à proximité (écoles, santé, épiceries ; tout le Québec, #613).
+ * Fiche « terrain » : croise un point WGS84 avec les 5 couches « terrain » (par municipalité),
+ * cherche les services à proximité (écoles, santé, épiceries ; tout le Québec, #613), les
+ * chantiers à 500 m et les projets PQI de la municipalité (#670).
  *
  * Résultats bruts par couche (les libellés restent côté front). Chaque couche porte
  * `statut` = ok | indisponible ; une couche en échec n'empêche pas les autres.
@@ -45,7 +46,7 @@ class CarteFicheService
     /** Emprise du Québec (WGS84), avec marge. */
     public const EMPRISE_QUEBEC = ['lon_min' => -79.8, 'lon_max' => -57.0, 'lat_min' => 44.9, 'lat_max' => 62.7];
 
-    public function __construct(private CarteStore $store = new CarteStore())
+    public function __construct(private CarteStore $store = new CarteStore(), private ?CarteTravauxService $travaux = null)
     {
     }
 
@@ -99,7 +100,42 @@ class CarteFicheService
             }
         }
 
+        $mun = $couches['territoire']['municipalite'] ?? null;
+        [$couches['travaux'], $couches['projets_pqi']] = $this->travaux($lon, $lat, is_array($mun) ? $mun : null);
+
         return ['point' => ['lon' => $lon, 'lat' => $lat], 'couches' => $couches];
+    }
+
+    /**
+     * Chantiers à 500 m et projets PQI de la municipalité (directive #670). La municipalité vient
+     * de la section « Territoire » (SDA) ; sans elle, couverture_municipale false et aucun projet.
+     */
+    private function travaux(float $lon, float $lat, ?array $municipalite): array
+    {
+        $svc = $this->travaux ?? new CarteTravauxService($this->store->db());
+        try {
+            $travaux = $svc->chantiersDisponibles()
+                ? [
+                    'statut'                => 'ok',
+                    'rayon_m'               => CarteTravauxService::RAYON_M,
+                    'couverture_municipale' => isset(CarteTravauxService::MUNICIPALITES_COUVERTES[(string) ($municipalite['code'] ?? '')]),
+                    'chantiers'             => $svc->chantiersProches($lon, $lat),
+                ]
+                : ['statut' => 'indisponible'];
+        } catch (\Throwable $e) {
+            $this->logErreur('travaux', $e);
+            $travaux = ['statut' => 'indisponible'];
+        }
+        try {
+            $nom = $municipalite['nom'] ?? null;
+            $pqi = $svc->pqiDisponible()
+                ? ['statut' => 'ok', 'municipalite' => $nom, 'projets' => $nom !== null ? $svc->projetsPqi($nom) : []]
+                : ['statut' => 'indisponible'];
+        } catch (\Throwable $e) {
+            $this->logErreur('projets_pqi', $e);
+            $pqi = ['statut' => 'indisponible'];
+        }
+        return [$travaux, $pqi];
     }
 
     /**

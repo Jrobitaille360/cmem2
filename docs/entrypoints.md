@@ -10,7 +10,7 @@ Chaque module expose sa documentation d'API au format JSON. Ces fichiers décriv
 | [projets/API_PROJETS_ENDPOINTS.json](docs-api/projets/API_PROJETS_ENDPOINTS.json) | 18 | Gestion de projet : tâches, hiérarchie/dépendances (DAG), round-trip JSON, export `.ics` VEVENT, corbeille projets et tâches (`/deleted` + restore). |
 | [links/API_LINKS_ENDPOINTS.json](docs-api/links/API_LINKS_ENDPOINTS.json) | 3 | Liens croisés bidirectionnels entre entités (event, task, journal, project, project_task, file, contact, interaction, opportunite) : création idempotente, liste enrichie du titre cible, suppression, cascade de purge. |
 | [booking/API_BOOKING_ENDPOINTS.json](docs-api/booking/API_BOOKING_ENDPOINTS.json) | 7 | Réservation publique : page hôte (`/booking/page`, JWT), créneaux libres et réservation atomique par slug (public, rate-limité), annulation par token. |
-| [carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | 2 | Carte ouverte (public, rate-limité, coordonnées jamais journalisées) : provenance des couches (`/carte/couches`), croisement d'un point avec les limites administratives (section `territoire` : municipalité, MRC, région, CSS francophone et CS anglophone), les 5 couches « terrain » et services à proximité pour tout le Québec — écoles, santé, épiceries à 50 km (`/carte/fiche`). Import CLI par municipalité, `--services` et `--limites`. |
+| [carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | 3 | Carte ouverte (public, rate-limité, coordonnées jamais journalisées) : provenance des couches (`/carte/couches`), croisement d'un point avec les limites administratives (section `territoire` : municipalité, MRC, région, CSS francophone et CS anglophone), les 5 couches « terrain », services à proximité pour tout le Québec — écoles, santé, épiceries à 50 km —, chantiers routiers à 500 m et projets du PQI de la municipalité (`/carte/fiche`) ; couche « Travaux » en GeoJSON brut (`/carte/travaux`). Import CLI par municipalité, `--services` et `--limites` ; ingestion planifiée des travaux et du PQI (`import_travaux.php`). |
 | [app_words/API_APP_WORDS_ENDPOINTS.json](docs-api/app_words/API_APP_WORDS_ENDPOINTS.json) | 4 | Listes de mots validés partagées par application (Wondloop « Mot du jour ») : lecture publique avec `ETag` / `304`, ajout ouvert aux invités revérifié sur Wiktionary (rate-limité), modération admin (retrait bloquant, effacement). |
 | [items/API_ITEMS_ENDPOINTS.json](docs-api/items/API_ITEMS_ENDPOINTS.json) | 13 | Gestionnaire d'items génériques — privé / public / partagé, catégories, permissions par utilisateur. |
 | [quiz/API_QUIZ_ENDPOINTS_v1_0_0.json](docs-api/quiz/API_QUIZ_ENDPOINTS_v1_0_0.json) | 17 | Quiz temps réel : CRUD quiz/questions, sessions animateur (JWT) et participants (participant_token). |
@@ -38,7 +38,7 @@ Chaque guide complète le JSON avec les flux d'intégration, exemples et codes d
 | [contacts/GUIDE.md](docs-api/contacts/GUIDE.md) | Fiches contacts, champs répétables, vCard 4.0 et import, cap de plan, chiffrement de bout en bout, envoi de courriel, CRM (interactions, opportunités), GED, relance. |
 | [links/GUIDE.md](docs-api/links/GUIDE.md) | Modèle polymorphe des liens, règles (idempotence, sens inverse, scoping propriétaire), cascade de purge. |
 | [booking/GUIDE.md](docs-api/booking/GUIDE.md) | Gating par plan, endpoints hôte et publics, génération des zones, cron, erreurs. |
-| [carte_ouverte/GUIDE.md](docs-api/carte_ouverte/GUIDE.md) | Section « Territoire » (limites administratives, mise à jour mensuelle MEQ), fiche « terrain » par couche, services à proximité (50 km, haversine), vie privée, emprise municipale, import CLI, erreurs. |
+| [carte_ouverte/GUIDE.md](docs-api/carte_ouverte/GUIDE.md) | Section « Territoire » (limites administratives, mise à jour mensuelle MEQ), fiche « terrain » par couche, services à proximité (50 km, haversine), travaux routiers (6 sources, normalisation, minimisation) et projets du PQI, couche `/carte/travaux`, vie privée, emprise municipale, import CLI et ingestion planifiée, erreurs. |
 | [app_words/GUIDE.md](docs-api/app_words/GUIDE.md) | Normalisation des mots, revalidation `ETag`, vérification Wiktionary, limite de débit, codes d'erreur, modération. |
 | [items/GUIDE.md](docs-api/items/GUIDE.md) | Items privés/publics/partagés, catégories, permissions par utilisateur. |
 | [quiz/GUIDE.md](docs-api/quiz/GUIDE.md) | Flux animateur (JWT) et participant (participant_token), sessions, leaderboard. |
@@ -70,7 +70,8 @@ Chaque guide complète le JSON avec les flux d'intégration, exemples et codes d
 
 ## Enveloppe de réponse commune
 
-Toutes les routes cmem2 (hors téléchargements de fichiers/ICS) répondent en JSON avec
+Toutes les routes cmem2 (hors téléchargements de fichiers/ICS et couche GeoJSON brute
+`GET /carte/travaux`) répondent en JSON avec
 la même enveloppe, produite par `AuthGroups\Utils\Response` (`success()`, `error()`,
 `paginated()`) :
 

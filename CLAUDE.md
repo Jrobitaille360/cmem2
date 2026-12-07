@@ -40,6 +40,7 @@ php private/tests/test_booking.php
 php private/tests/test_calendars.php
 php private/tests/test_captcha.php
 php private/tests/test_carte_ouverte.php
+php private/tests/test_carte_travaux.php
 php private/tests/test_contacts.php
 php private/tests/test_contacts_e2e.php
 php private/tests/test_contacts_messages.php
@@ -153,7 +154,7 @@ src/<module>/
 | `src/contacts/` | `Contacts\` | Contacts pillar — CRUD `/contacts`, vCard 4.0 import/export, `max_contacts` cap, CRM interactions and `/opportunites` pipeline |
 | `src/projets/` | `Projets\` | Project management — tasks, hierarchy, dependencies, JSON round-trip, .ics export |
 | `src/booking/` | `Booking\` | Public booking — host slot page, materialized zones, token-based cancellation |
-| `src/carte_ouverte/` | `CarteOuverte\` | Carte ouverte — public `/carte/couches` (provenance) and `/carte/fiche` (point × 5 "terrain" layers, MariaDB spatial + PHP point-in-polygon), CLI import per municipality, coordinates never logged |
+| `src/carte_ouverte/` | `CarteOuverte\` | Carte ouverte — public `/carte/couches` (provenance), `/carte/fiche` (point × 5 "terrain" layers, MariaDB spatial + PHP point-in-polygon, road works within 500 m, PQI projects by municipality) and `/carte/travaux` (raw GeoJSON), CLI import per municipality, cron ingestion of 6 road-works sources + PQI (`import_travaux.php`), coordinates never logged |
 | `src/app_words/` | `AppWords\` | Shared validated word lists per app (Wondloop « Mot du jour ») — public `GET/POST /apps/{app}/words` (ETag/304, guest adds re-verified on Wiktionary, rate-limited), admin block/purge |
 | `src/pomo/` | `Pomo\` | Engagement waitlist and support forms |
 | `src/puzzle/` | `Puzzle\` | Collaborative puzzle with pick/drop mechanics |
