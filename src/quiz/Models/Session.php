@@ -82,10 +82,32 @@ class Session extends BaseModel
     {
         $stmt = $this->getDb()->prepare("
             UPDATE quiz_sessions
-            SET status = 'active', current_question_idx = ?, started_at = COALESCE(started_at, NOW())
+            SET status = 'active', current_question_idx = ?, started_at = COALESCE(started_at, NOW()),
+                question_started_at = NOW()
             WHERE id = ?
         ");
         return $stmt->execute([$newIdx, $id]);
+    }
+
+    /**
+     * Secondes écoulées depuis le début de la partie et de la question courante,
+     * calculées par l'horloge de la base (même horloge que NOW() à l'écriture).
+     *
+     * @return array{total: ?int, question: ?int}
+     */
+    public function elapsedSeconds(int $id): array
+    {
+        $stmt = $this->getDb()->prepare("
+            SELECT TIMESTAMPDIFF(SECOND, started_at, NOW())          AS total,
+                   TIMESTAMPDIFF(SECOND, question_started_at, NOW()) AS question
+            FROM quiz_sessions WHERE id = ?
+        ");
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        return [
+            'total'    => isset($row['total'])    ? (int) $row['total']    : null,
+            'question' => isset($row['question']) ? (int) $row['question'] : null,
+        ];
     }
 
     public function end(int $id): bool

@@ -149,15 +149,24 @@ class SessionController
 
         // IDs des participants ayant répondu à la question courante (pour le maître)
         $answeredCurrentIds = [];
+        $timeLimitSec       = null;
         if ($session['status'] === 'active') {
             $questions = (new Question())->findByQuizId((int) $session['quiz_id']);
             $idx       = (int) $session['current_question_idx'];
             if (isset($questions[$idx])) {
+                $timeLimitSec      = (int) $questions[$idx]['time_limit_sec'];
                 $currentQuestionId = (int) $questions[$idx]['id'];
                 $answers = (new ParticipantAnswer())->findBySessionAndQuestion($sessionId, $currentQuestionId);
                 $answeredCurrentIds = array_map(fn($a) => (int) $a['participant_id'], $answers);
             }
         }
+
+        // Temps restant calculé par le serveur (directive kestyon #676)
+        $session += (new SessionService())->remainingTimes(
+            $session,
+            (new Quiz())->findById((int) $session['quiz_id']) ?: null,
+            $timeLimitSec
+        );
 
         LoggingMiddleware::logExit(200);
         Response::success('Résultats', [

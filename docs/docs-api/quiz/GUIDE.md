@@ -281,7 +281,10 @@ Réponse `201` :
       "session_code": "AB34KZ",
       "status": "ended",
       "started_at": "2026-04-05T14:00:00",
-      "ended_at": "2026-04-05T14:15:00"
+      "question_started_at": "2026-04-05T14:14:40",
+      "ended_at": "2026-04-05T14:15:00",
+      "question_remaining_sec": null,
+      "total_remaining_sec": null
     },
     "total_participants": 12,
     "leaderboard": [
@@ -354,12 +357,25 @@ Retourne la question courante **sans** `is_correct` sur les choix (évite la tri
       "time_mode": "per_question",
       "total_time_sec": null,
       "show_leaderboard": true
-    }
+    },
+    "question_remaining_sec": 12,
+    "total_remaining_sec": null
   }
 }
 ```
 
 Lorsque `status: ended`, la réponse est identique mais `current_question` vaut `null`.
+
+### Temps restant calculé par le serveur
+
+`GET /quiz/session/{id}` (racine de `data`) et `GET /quiz/sessions/{sid}/results` (objet `session`) renvoient deux champs calculés par l'horloge du serveur. Les horloges des appareils ne sont pas fiables : le client affiche ces valeurs et les décompte localement entre deux polls, sans les recalculer.
+
+| Champ | Valeur | `null` quand |
+| - | - | - |
+| `question_remaining_sec` | `time_limit_sec` de la question courante − secondes écoulées depuis son début (chaque `next`), borné à 0 | `time_mode = unlimited`, ou session `waiting` / `ended` |
+| `total_remaining_sec` | `total_time_sec` du quiz − secondes écoulées depuis `started_at` (premier `next`), borné à 0 | `time_mode` ≠ `total`, ou session `waiting` / `ended` |
+
+L'API ne refuse pas les réponses hors délai et ne termine pas la partie à 0 : le client verrouille les réponses, le maître termine la session. Après un rechargement de page, ces champs permettent de reprendre la minuterie au bon endroit.
 
 ### POST /quiz/session/{id}/answer
 

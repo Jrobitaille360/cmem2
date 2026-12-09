@@ -4,7 +4,7 @@
     "version": "1.0.0",
     "description": "Plugin de quiz interactifs en temps réel (style Kahoot). Ph1 : MVP REST — création de quiz, gestion de sessions, participation en direct, scoring dégressif.",
     "generated": "2026-04-05",
-    "reviewed": "2026-04-21",
+    "reviewed": "2026-12-08",
     "review_notes": "GET /quiz/session/{id} accessible même si status: ended — guard middleware assoupli pour cet endpoint uniquement. Réponse 200 avec current_question: null et quiz_settings inclus.",
     "base_url": "/quiz",
     "authentication": {
@@ -59,7 +59,8 @@
             "session_id": "integer (required) - ID de la session"
           },
           "responses": {
-            "200": "{ success: true, data: { session_id: integer, status: 'waiting'|'active'|'ended', current_question_idx: integer, current_question: { id, type, content: { text, latex?, image_url? }, points, time_limit_sec, choices: [{ id, content }], total, index } | null, quiz_settings: { result_visibility, time_mode, total_time_sec, show_leaderboard } } }",
+            "200": "{ success: true, data: { session_id: integer, status: 'waiting'|'active'|'ended', current_question_idx: integer, current_question: { id, type, content: { text, latex?, image_url? }, points, time_limit_sec, choices: [{ id, content }], total, index } | null, quiz_settings: { result_visibility, time_mode, total_time_sec, show_leaderboard }, question_remaining_sec: integer|null, total_remaining_sec: integer|null } }",
+            "notes": "question_remaining_sec = time_limit_sec − secondes écoulées depuis le début de la question courante, borné à 0 ; null si time_mode = unlimited. total_remaining_sec = total_time_sec − secondes écoulées depuis started_at, borné à 0 ; null sauf time_mode = total. Les deux null si status ≠ active. Calculés par l'horloge du serveur (directive kestyon #676).",
             "401": "Aucun token fourni (header Authorization absent)",
             "403": "participant_token invalide ou introuvable | token ne correspond pas à cette session",
             "404": "Session introuvable"
@@ -315,7 +316,7 @@
             "sid": "integer (required) - ID de la session"
           },
           "responses": {
-            "200": "{ success: true, data: { session: { id, quiz_id, session_code, status, started_at, ended_at }, total_participants: integer, leaderboard: [{ id, display_name, score: integer, rank: integer }], question_stats: [{ question_id, total_answers, correct_answers, avg_response_time_ms }] } }",
+            "200": "{ success: true, data: { session: { id, quiz_id, session_code, status, started_at, question_started_at, ended_at, question_remaining_sec: integer|null, total_remaining_sec: integer|null }, total_participants: integer, leaderboard: [{ id, display_name, score: integer, rank: integer }], question_stats: [{ question_id, total_answers, correct_answers, avg_response_time_ms }] } }",
             "401": "JWT invalide",
             "404": "Session introuvable"
           }

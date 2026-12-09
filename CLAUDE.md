@@ -96,6 +96,7 @@ php private/tests/test_puzzle_share.php
 php private/tests/test_quiz.php
 php private/tests/test_quiz2.php
 php private/tests/test_quiz3.php
+php private/tests/test_quiz_timer.php
 php private/tests/test_resource_caps.php
 php private/tests/test_secret_admin.php
 php private/tests/test_stats.php

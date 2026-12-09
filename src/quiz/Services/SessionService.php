@@ -45,6 +45,36 @@ class SessionService
     }
 
     /**
+     * Temps restant calculé par le serveur (directive kestyon #676).
+     *
+     * - question_remaining_sec : time_limit_sec − écoulé depuis question_started_at, borné à 0 ;
+     *   null si time_mode = unlimited.
+     * - total_remaining_sec : total_time_sec − écoulé depuis started_at, borné à 0 ;
+     *   null sauf si time_mode = total.
+     * Les deux sont null hors session active.
+     *
+     * @return array{question_remaining_sec: ?int, total_remaining_sec: ?int}
+     */
+    public function remainingTimes(array $session, ?array $quiz, ?int $timeLimitSec): array
+    {
+        $out = ['question_remaining_sec' => null, 'total_remaining_sec' => null];
+        if (($session['status'] ?? '') !== 'active') {
+            return $out;
+        }
+
+        $mode    = $quiz['time_mode'] ?? 'per_question';
+        $elapsed = (new Session())->elapsedSeconds((int) $session['id']);
+
+        if ($mode !== 'unlimited' && $timeLimitSec !== null && $elapsed['question'] !== null) {
+            $out['question_remaining_sec'] = max(0, $timeLimitSec - $elapsed['question']);
+        }
+        if ($mode === 'total' && isset($quiz['total_time_sec']) && $elapsed['total'] !== null) {
+            $out['total_remaining_sec'] = max(0, (int) $quiz['total_time_sec'] - $elapsed['total']);
+        }
+        return $out;
+    }
+
+    /**
      * Calcule les points gagnés selon la formule :
      * floor(points * max(0, 1 - elapsed_ms / (time_limit_sec * 1000)))
      */

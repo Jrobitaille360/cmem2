@@ -165,6 +165,13 @@ class ParticipantController
             }
         }
 
+        // Temps restant calculé par le serveur (directive kestyon #676)
+        $data += (new SessionService())->remainingTimes(
+            $session,
+            $quiz ?: null,
+            $data['current_question']['time_limit_sec'] ?? null
+        );
+
         LoggingMiddleware::logExit(200);
         Response::success('État de la session', $data);
     }
