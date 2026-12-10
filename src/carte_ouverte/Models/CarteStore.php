@@ -9,7 +9,7 @@ use PDO;
  *
  * Géométries en SRID 4326, axe X = longitude, Y = latitude (ordre GeoJSON).
  * Le préfiltre des objets passe par leur rectangle englobant (colonnes min_/max_lon/lat,
- * index B-tree idx_carte_objets_bbox, migration docs/v-2-31-0/20261204_carte_objets_bbox.sql) ;
+ * index B-tree idx_carte_objets_bbox, migration docs/versions-old/v-2-31-0/20261204_carte_objets_bbox.sql) ;
  * celui des municipalités par l'index spatial. Le test exact point-dans-polygone est
  * fait en PHP (CarteFicheService), à l'identique de l'algorithme de référence de
  * carte_ouverte (src/lib/geo.ts).

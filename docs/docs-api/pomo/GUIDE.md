@@ -221,4 +221,4 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 | Fichier | Description |
 | - | - |
 | [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) |
-| `docs/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
+| `docs/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |

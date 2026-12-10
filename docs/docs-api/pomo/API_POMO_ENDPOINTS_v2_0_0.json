@@ -224,7 +224,7 @@
   },
   "db_tables": {
     "pomo_engagements": "Ph1A — migrations/001_pomo_engagement.sql",
-    "pomo_support_requests": "Ph1B — docs/20261210_pomo_sync_support.sql",
+    "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
     "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
     "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"
