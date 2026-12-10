@@ -1,0 +1,232 @@
+{
+  "api": {
+    "name": "Pomo API",
+    "version": "2.0.0",
+    "description": "Plugin Pomodoro de cmem2, backend de la PWA Pomodoro (app_id = pomodoro, directive pomodoro #690). Support (Ph1B), synchronisation « local d'abord » des sessions, tâches et paramètres (Ph2) ; engagement public (Ph1A) conservé en attendant le transfert des données de pomo-api. Pas d'abonnement Stripe (Ph3 abandonnée) ni de /pomo/stats : le client calcule ses statistiques à partir des sessions.",
+    "generated": "2026-04-02",
+    "reviewed": "2026-12-10",
+    "base_url": "/pomo",
+    "authentication": {
+      "types": ["NONE", "JWT"],
+      "description": "POST /pomo/engagement : aucune authentification. Toutes les autres routes : Authorization: Bearer <jwt>, obtenu par OTP (POST /auth/send-code puis /auth/verify-code avec app_id=pomodoro, qui crée le lien compte ↔ application). Sans JWT valide → 401."
+    },
+    "notes": [
+      "CORS : https://pomodoro.journauxdebord.com (dev et prod) et http://localhost:5173 (dev seulement) sont acceptés",
+      "Ids des sessions et tâches = UUID v4 générés par le client (création hors ligne puis rejeu) ; un id déjà pris par un autre compte → 409",
+      "Dates en ISO 8601 (tout fuseau accepté) ; renvoyées en UTC « YYYY-MM-DDTHH:MM:SSZ » (précision à la seconde, millisecondes ignorées)",
+      "updatedAt est posé par le serveur ; If-Unmodified-Since (date HTTP ou ISO) sur PUT/DELETE et PUT /pomo/settings : différent de updatedAt → 409 avec data.current = état serveur",
+      "DELETE = tombstone : la ressource disparaît des listes et apparaît dans deleted[] du delta ?since=",
+      "Delta : passer le serverTime de la réponse précédente comme since ; comparaison inclusive (>=), un élément peut revenir deux fois, jamais être manqué",
+      "Les routes /pomo/stats, /pomo/sync/* et /pomo/stripe/webhook n'existent pas (404)",
+      "Toutes les tables sont liées à users.id en ON DELETE CASCADE"
+    ]
+  },
+  "endpoints": {
+    "public": {
+      "description": "Phase 1A — engagement MVP, sans authentification (retrait prévu après le transfert des données pomo-api)",
+      "base_path": "/pomo",
+      "auth_required": false,
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/pomo/engagement",
+          "description": "Soumettre un engagement MVP — waitlist (courriel) ou sondage (5 questions oui/non/peut-être). Chaque soumission identifie l'appareil via device_id.",
+          "body": {
+            "type": "string (required) — 'waitlist' | 'survey'",
+            "device_id": "string (required) — UUID stable côté client, max 36 chars",
+            "email": "string (required si type=waitlist) — courriel valide, 3–254 chars",
+            "responses": "object (required si type=survey) — clés q1 à q5, valeurs 'yes' | 'no' | 'maybe'",
+            "suggestion": "string (optional) — texte libre, si type=survey",
+            "platform": "string (optional) — 'android' | 'ios' | 'web' | 'windows' | 'macos' | 'linux'",
+            "language": "string (optional) — code langue, max 16 chars",
+            "app_version": "string (optional) — ex. '1.0.0', max 32 chars",
+            "build_number": "string (optional) — ex. '42', max 32 chars",
+            "session_duration": "integer (optional) — durée de la session en secondes",
+            "network_status": "string (optional) — 'online' | 'offline'",
+            "timestamp_utc": "datetime (required) — horodatage ISO 8601 UTC côté client"
+          },
+          "response_success": {
+            "http_status": 201,
+            "body": { "success": true, "data": { "reference_id": "integer — ID de l'enregistrement créé" } }
+          },
+          "errors": {
+            "409": "type=waitlist — courriel déjà enregistré dans la waitlist",
+            "422": "Erreur de validation — errors: [{field, code, message}]"
+          }
+        }
+      ]
+    },
+    "support": {
+      "description": "Phase 1B — formulaire de support",
+      "base_path": "/pomo/support",
+      "auth_required": true,
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/pomo/support",
+          "description": "Enregistre une demande de support, courriel à l'équipe et confirmation au courriel fourni.",
+          "body": {
+            "email": "string (required) — courriel de contact valide, ≤ 254",
+            "message": "string (required) — description du problème, ≤ 5000 caractères",
+            "infos": "object (optional) — contexte technique libre (device_id, platform, app_version, locale, timezone…), ≤ 4 Kio en JSON"
+          },
+          "response_success": {
+            "http_status": 201,
+            "body": { "success": true, "message": "Demande de support reçue", "data": { "reference_id": "string — 'SUP-AAAA-NNNNNN'" } }
+          },
+          "errors": {
+            "401": "JWT absent ou invalide",
+            "422": "email, message ou infos invalides — errors: [{field, code, message}]",
+            "429": "Plus de 5 demandes dans l'heure pour ce compte"
+          }
+        }
+      ]
+    },
+    "sync": {
+      "description": "Phase 2 — synchronisation par utilisateur (sessions, tâches, paramètres)",
+      "base_path": "/pomo",
+      "auth_required": true,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/pomo/sessions",
+          "description": "Sans since : toutes les sessions vivantes (deleted = []). Avec since : sessions modifiées depuis (items) et ids supprimés depuis (deleted).",
+          "query": { "since": "datetime ISO 8601 (optional) — typiquement le serverTime de la synchro précédente" },
+          "response_success": {
+            "http_status": 200,
+            "body": { "success": true, "data": { "items": "Session[]", "deleted": "string[] — ids", "serverTime": "datetime UTC" } }
+          },
+          "errors": { "401": "JWT absent ou invalide", "422": "since illisible" }
+        },
+        {
+          "method": "POST",
+          "path": "/pomo/sessions",
+          "description": "Crée une session avec l'id client. Rejeu d'un id déjà reçu (même compte) → 200 avec l'état serveur inchangé.",
+          "body": {
+            "id": "string (required) — UUID v4 client",
+            "taskId": "string|null (optional) — UUID v4 d'une tâche (non vérifiée : ordre de synchro libre)",
+            "plannedDuration": "integer ≥ 0 (optional, défaut 0) — secondes",
+            "actualDuration": "integer ≥ 0 (optional, défaut 0) — secondes",
+            "completed": "boolean (optional, défaut false)",
+            "interruptions": "integer ≥ 0 (optional, défaut 0)",
+            "startedAt": "datetime (required)",
+            "endedAt": "datetime|null (optional)",
+            "status": "string ≤ 32 (optional, défaut '') — libre (ex. completed, interrupted)"
+          },
+          "response_success": { "http_status": "201 (créée) | 200 (rejeu)", "body": { "success": true, "data": "Session" } },
+          "errors": {
+            "401": "JWT absent ou invalide",
+            "409": "id pris par un autre compte, ou session supprimée (data.current = tombstone)",
+            "422": "Champ invalide — errors: [{field, code, message}]"
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/pomo/sessions/{id}",
+          "description": "Fusion partielle : seuls les champs fournis sont modifiés. updatedAt avance.",
+          "headers": { "If-Unmodified-Since": "optional — updatedAt connu du client" },
+          "response_success": { "http_status": 200, "body": { "success": true, "data": "Session" } },
+          "errors": { "404": "Inconnue, supprimée ou d'un autre compte", "409": "If-Unmodified-Since ≠ updatedAt (data.current)", "422": "Champ invalide" }
+        },
+        {
+          "method": "DELETE",
+          "path": "/pomo/sessions/{id}",
+          "description": "Tombstone. Idempotent : rejeu sur une session déjà supprimée → 200.",
+          "headers": { "If-Unmodified-Since": "optional" },
+          "response_success": { "http_status": 200, "body": { "success": true, "data": { "id": "string", "deletedAt": "datetime", "updatedAt": "datetime" } } },
+          "errors": { "404": "Inconnue ou d'un autre compte", "409": "If-Unmodified-Since ≠ updatedAt" }
+        },
+        {
+          "method": "GET",
+          "path": "/pomo/tasks",
+          "description": "Même contrat que GET /pomo/sessions, pour les tâches.",
+          "query": { "since": "datetime ISO 8601 (optional)" },
+          "response_success": { "http_status": 200, "body": { "success": true, "data": { "items": "Task[]", "deleted": "string[]", "serverTime": "datetime UTC" } } }
+        },
+        {
+          "method": "POST",
+          "path": "/pomo/tasks",
+          "description": "Crée une tâche avec l'id client (rejeu → 200).",
+          "body": {
+            "id": "string (required) — UUID v4 client",
+            "title": "string (required) — 1 à 255 caractères",
+            "description": "string|null (optional) — ≤ 10000",
+            "priority": "integer 1–3 (optional, défaut 2)",
+            "estimatedPomodoros": "integer ≥ 0 (optional, défaut 1)",
+            "completedPomodoros": "integer ≥ 0 (optional, défaut 0)",
+            "status": "string (optional, défaut 'todo') — 'todo' | 'in_progress' | 'done'",
+            "orderIndex": "integer (optional, défaut 0)",
+            "createdAt": "datetime (optional, défaut maintenant) — date de création côté client",
+            "completedAt": "datetime|null (optional)"
+          },
+          "response_success": { "http_status": "201 | 200 (rejeu)", "body": { "success": true, "data": "Task" } },
+          "errors": { "409": "id pris par un autre compte, ou tâche supprimée", "422": "Champ invalide" }
+        },
+        {
+          "method": "PUT",
+          "path": "/pomo/tasks/{id}",
+          "description": "Fusion partielle. Même contrat que PUT /pomo/sessions/{id}.",
+          "headers": { "If-Unmodified-Since": "optional" },
+          "response_success": { "http_status": 200, "body": { "success": true, "data": "Task" } }
+        },
+        {
+          "method": "DELETE",
+          "path": "/pomo/tasks/{id}",
+          "description": "Tombstone idempotent. Même contrat que DELETE /pomo/sessions/{id}.",
+          "headers": { "If-Unmodified-Since": "optional" }
+        },
+        {
+          "method": "GET",
+          "path": "/pomo/settings",
+          "description": "Document de paramètres de l'utilisateur. Jamais enregistré : {settings: {}, updatedAt: null}.",
+          "response_success": { "http_status": 200, "body": { "success": true, "data": { "settings": "object", "updatedAt": "datetime|null" } } }
+        },
+        {
+          "method": "PUT",
+          "path": "/pomo/settings",
+          "description": "Remplace le document (objet JSON opaque pour le serveur, ≤ 64 Kio).",
+          "headers": { "If-Unmodified-Since": "optional — updatedAt connu du client" },
+          "body": { "settings": "object (required) — ex. {workSec, shortBreakSec, longBreakSec, sessionsBeforeLongBreak, …}" },
+          "response_success": { "http_status": 200, "body": { "success": true, "data": { "settings": "object", "updatedAt": "datetime" } } },
+          "errors": { "409": "If-Unmodified-Since ≠ updatedAt (data.current)", "422": "settings absent, non-objet ou > 64 Kio" }
+        }
+      ]
+    }
+  },
+  "schemas": {
+    "Session": {
+      "id": "string — UUID v4",
+      "taskId": "string|null",
+      "plannedDuration": "integer",
+      "actualDuration": "integer",
+      "completed": "boolean",
+      "interruptions": "integer",
+      "startedAt": "datetime",
+      "endedAt": "datetime|null",
+      "status": "string",
+      "updatedAt": "datetime — serveur",
+      "deletedAt": "null (les tombstones ne sont renvoyées que par DELETE / 409)"
+    },
+    "Task": {
+      "id": "string — UUID v4",
+      "title": "string",
+      "description": "string|null",
+      "priority": "integer 1–3",
+      "estimatedPomodoros": "integer",
+      "completedPomodoros": "integer",
+      "status": "'todo' | 'in_progress' | 'done'",
+      "orderIndex": "integer",
+      "createdAt": "datetime",
+      "completedAt": "datetime|null",
+      "updatedAt": "datetime — serveur",
+      "deletedAt": "null"
+    }
+  },
+  "db_tables": {
+    "pomo_engagements": "Ph1A — migrations/001_pomo_engagement.sql",
+    "pomo_support_requests": "Ph1B — docs/20261210_pomo_sync_support.sql",
+    "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
+    "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
+    "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"
+  }
+}

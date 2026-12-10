@@ -29,8 +29,8 @@ class PomoPlugin extends AbstractPlugin
     {
         return [
             'name'        => 'Pomo',
-            'version'     => '1.0.0',
-            'description' => 'Plugin Pomodoro — engagement MVP, support, sync cloud Premium',
+            'version'     => '2.0.0',
+            'description' => 'Plugin Pomodoro — support, synchronisation sessions/tâches/paramètres, engagement (Ph1A)',
             'status'      => 'active'
         ];
     }

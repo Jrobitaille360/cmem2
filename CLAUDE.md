@@ -82,6 +82,7 @@ php private/tests/test_module_grants.php
 php private/tests/test_password_reset.php
 php private/tests/test_payment_removal.php
 php private/tests/test_pomo.php
+php private/tests/test_pomo_sync.php
 php private/tests/test_pseudo.php
 php private/tests/test_public.php
 php private/tests/test_projets.php

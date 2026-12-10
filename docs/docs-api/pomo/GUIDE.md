@@ -1,19 +1,16 @@
 # Guide — Plugin Pomo (Pomodoro)
 
-Version 1.0.0 · Base URL : `/pomo`
+Version 2.0.0 · Base URL : `/pomo`
 
-> Référence complète : [API_POMO_ENDPOINTS_v1_0_0.json](API_POMO_ENDPOINTS_v1_0_0.json)
+> Référence complète : [API_POMO_ENDPOINTS_v2_0_0.json](API_POMO_ENDPOINTS_v2_0_0.json)
 
 ## Table des matières
 
 - [Vue d'ensemble](#vue-densemble)
-- [Phases d'implémentation](#phases-dimplémentation)
-- [Authentification](#authentification)
-- [Endpoints — Engagement (Ph1A)](#endpoints--engagement-ph1a)
-- [Endpoints — Support (Ph1B)](#endpoints--support-ph1b)
-- [Endpoints — Sync cloud (Ph2)](#endpoints--sync-cloud-ph2)
-- [Endpoints — Stripe (Ph3)](#endpoints--stripe-ph3)
-- [Notes importantes](#notes-importantes)
+- [Authentification et CORS](#authentification-et-cors)
+- [Engagement (Ph1A)](#engagement-ph1a)
+- [Support (Ph1B)](#support-ph1b)
+- [Synchronisation (Ph2)](#synchronisation-ph2)
 - [Erreurs](#erreurs)
 - [Migrations](#migrations)
 
@@ -21,209 +18,207 @@ Version 1.0.0 · Base URL : `/pomo`
 
 ## Vue d'ensemble
 
-Le plugin Pomo est intégré dans cmem2 via le système de plugins. Il couvre :
-
-- **Ph1A** : Engagement MVP public — waitlist (email) et sondage (5 questions), sans authentification
-- **Ph1B** : Formulaire de support avec confirmation email, nécessite JWT
-- **Ph2** : Synchronisation cloud des données Pomodoro (sessions, tâches, paramètres) — JWT requis
-- **Ph3** : Abonnements via Stripe, webhook de paiement
-
-> Inscription et connexion utilisent les endpoints cmem2 core : `POST /users/register` et `POST /auth/login`.
-
----
-
-## Phases d'implémentation
+Le plugin Pomo est le backend de la PWA Pomodoro (`app_id = pomodoro`, directive
+pomodoro #690). L'application est « local d'abord » : utilisable sans compte, la
+connexion active la synchronisation.
 
 | Phase | Contenu | Statut |
-| --- | --- | --- |
-| Ph1A | Engagement public (waitlist, sondage) | **Actif** |
-| Ph1B | Support (formulaire, email confirmation) | À venir — non implémenté |
-| Ph2 | Sync cloud sessions/tâches/paramètres | À venir — non implémenté |
-| Ph3 | Abonnements Stripe | À venir — non implémenté |
+| - | - | - |
+| Ph1A | Engagement public (waitlist, sondage) | Actif — retrait prévu après le transfert des données de `pomo-api` |
+| Ph1B | Support (formulaire, courriels équipe et confirmation) | **Actif** |
+| Ph2 | Sync sessions, tâches, paramètres | **Actif** |
+| Ph3 | Abonnements Stripe | Abandonnée — non implémentée |
 
-> Seul `POST /pomo/engagement` est routé par le serveur. Toute autre route `/pomo/*`
-> retourne actuellement `404`. Les sections Ph1B, Ph2 et Ph3 ci-dessous décrivent le
-> contrat **prévu** et peuvent changer avant implémentation.
-
----
-
-## Authentification
-
-| Phase | Auth |
-| --- | --- |
-| Ph1A — `POST /pomo/engagement` | Aucune |
-| Ph1B — `POST /pomo/support` | `Authorization: Bearer <jwt_token>` |
-| Ph2 — sync cloud | `Authorization: Bearer <jwt_token>` |
-| Ph3 — webhook Stripe | Signature Stripe (`Stripe-Signature` header) |
+Pas de `/pomo/stats` : le client recalcule ses statistiques (jour, semaine, heure) à
+partir des sessions synchronisées.
 
 ---
 
-## Endpoints — Engagement (Ph1A)
+## Authentification et CORS
+
+| Route | Auth |
+| - | - |
+| `POST /pomo/engagement` | Aucune |
+| Toutes les autres | `Authorization: Bearer <jwt>` |
+
+Le JWT s'obtient par OTP, comme cmem_web : `POST /auth/send-code` puis
+`POST /auth/verify-code` avec `app_id=pomodoro` (crée le lien compte ↔ application,
+visible dans `GET /users/me/apps`), renouvellement par `POST /auth/refresh`.
+
+Origines CORS acceptées : `https://pomodoro.journauxdebord.com` (dev et prod),
+`http://localhost:5173` (serveur Vite, dev seulement). `If-Unmodified-Since` fait partie
+des en-têtes autorisés.
+
+---
+
+## Engagement (Ph1A)
 
 ### POST /pomo/engagement
 
-Soumettre une inscription à la waitlist ou un sondage. Identifié par `device_id` stable côté client.
-
-**Auth** : Aucune
-
-```json
-{
-  "type": "waitlist",
-  "device_id": "550e8400-e29b-41d4-a716-446655440000",
-  "email": "alice@example.com",
-  "platform": "ios",
-  "language": "fr",
-  "app_version": "1.0.0",
-  "build_number": "42",
-  "timestamp_utc": "2026-04-05T12:00:00Z"
-}
-```
-
-Réponse `201` :
-
-```json
-{
-  "success": true,
-  "reference_id": 101
-}
-```
-
-**Sondage** (`type=survey`) :
-
-```json
-{
-  "type": "survey",
-  "device_id": "550e8400-e29b-41d4-a716-446655440000",
-  "responses": {
-    "q1": "yes",
-    "q2": "no",
-    "q3": "maybe",
-    "q4": "yes",
-    "q5": "yes"
-  },
-  "suggestion": "Ajouter des statistiques hebdomadaires",
-  "platform": "android",
-  "session_duration": 180,
-  "network_status": "online",
-  "timestamp_utc": "2026-04-05T12:01:00Z"
-}
-```
-
-| Champ | Type | Requis | Notes |
-| --- | --- | --- | --- |
-| `type` | string | Oui | `waitlist` \| `survey` |
-| `device_id` | string | Oui | UUID stable, max 36 chars |
-| `email` | string | Si `type=waitlist` | max 254 chars |
-| `responses` | object | Si `type=survey` | clés `q1`–`q5`, valeurs `yes` \| `no` \| `maybe` |
-| `suggestion` | string | Non | Texte libre (survey) |
-| `platform` | string | Non | `android` \| `ios` \| `web` \| `windows` \| `macos` \| `linux` |
-| `timestamp_utc` | datetime | Oui | ISO 8601 UTC |
-
-**Règles** :
-
-- `type=waitlist` : un seul enregistrement par email (409 si doublon)
-- `type=survey` : plusieurs soumissions par `device_id` acceptées
+Inscription à la waitlist (`type=waitlist`, un seul enregistrement par courriel, 409 si
+doublon) ou sondage (`type=survey`, clés `q1`–`q5` valant `yes` | `no` | `maybe`).
+Réponse `201` : `data.reference_id` (entier). Contrat détaillé dans le JSON.
 
 ---
 
-## Endpoints — Support (Ph1B)
-
-> **Non implémenté** — cette route retourne actuellement `404`. Contrat prévu ci-dessous.
+## Support (Ph1B)
 
 ### POST /pomo/support
-
-Soumettre un formulaire de support. Envoie un email à l'équipe et une confirmation à l'utilisateur. Enregistre la demande avec un `reference_id` unique.
-
-**Auth** : JWT requis — sera activé uniquement si `SUPPORT_FORM_ENABLED=true` en configuration
 
 ```json
 {
   "email": "alice@example.com",
-  "message": "L'application se ferme quand je lance une session de 25 minutes.",
+  "message": "La minuterie se fige après 25 minutes.",
   "infos": {
-    "device_id": "550e8400-e29b-41d4-a716-446655440000",
-    "platform": "ios",
-    "app_version": "1.0.0",
-    "build_number": "42",
+    "platform": "web",
+    "app_version": "2.0.0",
     "locale": "fr_CA",
-    "timezone": "America/Montreal",
-    "screen_resolution": "390x844",
-    "network_status": "online"
+    "timezone": "America/Montreal"
   }
 }
 ```
 
+| Champ | Requis | Notes |
+| - | - | - |
+| `email` | Oui | Courriel de contact valide, ≤ 254 |
+| `message` | Oui | ≤ 5000 caractères |
+| `infos` | Non | Objet libre, ≤ 4 Kio en JSON |
+
 Réponse `201` :
+
+```json
+{ "success": true, "message": "Demande de support reçue", "data": { "reference_id": "SUP-2026-000042" } }
+```
+
+Un courriel part à l'équipe et une confirmation au courriel fourni. Limite : 5 demandes
+par heure et par compte (`429`).
+
+---
+
+## Synchronisation (Ph2)
+
+| Méthode | Endpoint | Description |
+| - | - | - |
+| GET | `/pomo/sessions[?since=]` | Liste complète ou delta |
+| POST | `/pomo/sessions` | Créer (id client) |
+| PUT | `/pomo/sessions/{id}` | Modifier (fusion partielle) |
+| DELETE | `/pomo/sessions/{id}` | Supprimer (tombstone) |
+| GET | `/pomo/tasks[?since=]` | Liste complète ou delta |
+| POST | `/pomo/tasks` | Créer (id client) |
+| PUT | `/pomo/tasks/{id}` | Modifier (fusion partielle) |
+| DELETE | `/pomo/tasks/{id}` | Supprimer (tombstone) |
+| GET | `/pomo/settings` | Document de paramètres |
+| PUT | `/pomo/settings` | Remplacer le document |
+
+### Règles communes
+
+- **Ids client** : UUID v4 générés hors ligne. `POST` d'un id déjà reçu pour le même
+  compte → `200` avec l'état serveur inchangé (rejeu sans effet) ; id d'un autre compte
+  ou ressource supprimée → `409`.
+- **Dates** : ISO 8601 en entrée (tout fuseau), UTC `YYYY-MM-DDTHH:MM:SSZ` en sortie,
+  précision à la seconde.
+- **`updatedAt`** : posé par le serveur à chaque écriture.
+- **Conflits** : `If-Unmodified-Since` sur `PUT`/`DELETE` (et `PUT /pomo/settings`) ;
+  différent de `updatedAt` → `409`, `data.current` contient l'état serveur. Sans
+  l'en-tête, aucune vérification.
+- **Suppression** : tombstone. Absente des listes, présente dans `deleted` du delta.
+  `DELETE` rejoué → `200`. `PUT` sur une ressource supprimée → `404`.
+- **Isolation** : un compte ne voit ni ne modifie les données d'un autre (`404`).
+
+### Delta
+
+```text
+GET /pomo/sessions?since=2026-12-01T00:00:00Z
+```
 
 ```json
 {
   "success": true,
-  "message": "Demande de support reçue",
-  "reference_id": "SUP-2026-042"
+  "data": {
+    "items": [ { "id": "8f1c2b9e-…", "interruptions": 2, "updatedAt": "2026-12-10T12:00:03Z" } ],
+    "deleted": ["0b7d1c2a-…"],
+    "serverTime": "2026-12-10T12:00:05Z"
+  }
 }
 ```
 
-| Champ | Requis | Notes |
-| --- | --- | --- |
-| `email` | Oui | Courriel de contact |
-| `message` | Oui | Description du problème |
-| `infos` | Non | Contexte technique de l'appareil |
+Passer `serverTime` comme `since` à la synchronisation suivante. La comparaison est
+inclusive (`>=`) : un élément peut revenir deux fois, jamais être manqué. Sans `since`,
+toutes les ressources vivantes et `deleted: []`.
 
----
+### Session
 
-## Endpoints — Sync cloud (Ph2)
+```json
+{
+  "id": "8f1c2b9e-4a7d-4e2b-9c1a-0f3e5d6a7b8c",
+  "taskId": "1a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d",
+  "plannedDuration": 1500,
+  "actualDuration": 1500,
+  "completed": true,
+  "interruptions": 0,
+  "startedAt": "2026-12-09T14:00:00Z",
+  "endedAt": "2026-12-09T14:25:00Z",
+  "status": "completed",
+  "updatedAt": "2026-12-10T12:00:00Z",
+  "deletedAt": null
+}
+```
 
-> **Non implémenté** — ces routes retournent actuellement `404`. Contrat prévu :
-> disponible quand `POMO_SYNC_ENABLED=true`, JWT requis.
+| Champ | Requis (POST) | Contraintes |
+| - | - | - |
+| `id` | Oui | UUID v4 |
+| `taskId` | Non | UUID v4 ou `null` (non vérifié : ordre de synchro libre) |
+| `plannedDuration`, `actualDuration` | Non | Entier ≥ 0, secondes (défaut 0) |
+| `completed` | Non | Booléen (défaut `false`) |
+| `interruptions` | Non | Entier ≥ 0 (défaut 0) |
+| `startedAt` | Oui | Date ISO 8601 |
+| `endedAt` | Non | Date ou `null` |
+| `status` | Non | Chaîne libre ≤ 32 (défaut `""`) |
 
-| Méthode | Endpoint | Description |
-| --- | --- | --- |
-| GET | `/pomo/sessions` | Lister les sessions Pomodoro |
-| POST | `/pomo/sessions` | Créer une session |
-| PUT | `/pomo/sessions/{id}` | Mettre à jour |
-| DELETE | `/pomo/sessions/{id}` | Supprimer |
-| GET | `/pomo/tasks` | Lister les tâches |
-| POST | `/pomo/tasks` | Créer une tâche |
-| PUT | `/pomo/tasks/{id}` | Mettre à jour |
-| DELETE | `/pomo/tasks/{id}` | Supprimer |
-| GET | `/pomo/settings` | Paramètres utilisateur |
-| PUT | `/pomo/settings` | Modifier paramètres |
-| GET | `/pomo/stats` | Statistiques personnelles |
+### Tâche
 
----
+| Champ | Requis (POST) | Contraintes |
+| - | - | - |
+| `id` | Oui | UUID v4 |
+| `title` | Oui | 1 à 255 caractères |
+| `description` | Non | ≤ 10000 ou `null` |
+| `priority` | Non | 1 à 3 (défaut 2) |
+| `estimatedPomodoros` | Non | Entier ≥ 0 (défaut 1) |
+| `completedPomodoros` | Non | Entier ≥ 0 (défaut 0) |
+| `status` | Non | `todo` \| `in_progress` \| `done` (défaut `todo`) |
+| `orderIndex` | Non | Entier (défaut 0) |
+| `createdAt` | Non | Date (défaut : maintenant) |
+| `completedAt` | Non | Date ou `null` |
 
-## Endpoints — Stripe (Ph3)
+### Paramètres
 
-> **Non implémenté** — cette route retourne actuellement `404`. Contrat prévu ci-dessous.
+```http
+PUT /pomo/settings
 
-| Méthode | Endpoint | Description |
-| --- | --- | --- |
-| POST | `/pomo/stripe/webhook` | Webhook Stripe (paiement, abonnement) |
+{ "settings": { "workSec": 1500, "shortBreakSec": 300, "longBreakSec": 900, "sessionsBeforeLongBreak": 4 } }
+```
 
-La requête doit inclure le header `Stripe-Signature` pour validation HMAC. Voir la [documentation Stripe](https://stripe.com/docs/webhooks/signatures).
-
----
-
-## Notes importantes
-
-- Toutes les routes sont préfixées `/pomo/` pour éviter les collisions avec le core
-- `GET /health` est fourni par le core (`PublicRouteHandler`) — non redéfini dans ce plugin
-- Le champ `timestamp_utc` doit être en UTC (ISO 8601), pas en heure locale
+Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
+`updatedAt`. Jamais enregistré : `{ "settings": {}, "updatedAt": null }`.
 
 ---
 
 ## Erreurs
 
 | Code | Signification |
-| --- | --- |
-| 404 | Route non implémentée (Ph1B, Ph2, Ph3) |
-| 409 | Email déjà dans la waitlist (`type=waitlist`) |
-| 422 | Validation échouée — détail dans `errors[{ field, code, message }]` |
+| - | - |
+| 401 | JWT absent ou invalide (toutes routes sauf engagement) |
+| 404 | Ressource inconnue, supprimée ou d'un autre compte ; route hors contrat (`/pomo/stats`, `/pomo/stripe/webhook`) |
+| 405 | Méthode non prise en charge sur une route existante |
+| 409 | Conflit `If-Unmodified-Since`, id pris, ressource supprimée, doublon waitlist |
+| 422 | Validation — détail dans `errors[{ field, code, message }]` |
+| 429 | Trop de demandes de support |
 
 ---
 
 ## Migrations
 
 | Fichier | Description |
-| --- | --- |
-| [migrations/](migrations/) | Migrations SQL du plugin Pomo |
+| - | - |
+| [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) |
+| `docs/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |

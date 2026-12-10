@@ -59,6 +59,10 @@ class UserExportService
         'booking_pages'         => ['booking_pages', 'owner_id'],
         'tenant_modules'        => ['tenant_modules', 'owner_id'],
         'ai_usage'              => ['ai_usage', 'user_id'],
+        'pomo_sessions'         => ['pomo_sessions', 'user_id'],
+        'pomo_tasks'            => ['pomo_tasks', 'user_id'],
+        'pomo_settings'         => ['pomo_settings', 'user_id'],
+        'pomo_support_requests' => ['pomo_support_requests', 'user_id'],
     ];
 
     public static function build(int $userId, ?string $appId = null): array

@@ -18,6 +18,7 @@ final class AppRegistry
         'jesaisquand',
         'carteouverte',
         'kestyon',
+        'pomodoro',
     ];
 
     public static function isKnown(?string $appId): bool
