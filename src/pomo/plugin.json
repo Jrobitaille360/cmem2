@@ -25,7 +25,7 @@
     "database": {
         "migrations": [
             "001_pomo_engagement.sql",
-            "../../20261210_pomo_sync_support.sql"
+            "../../../v-2-32-0/20261210_pomo_sync_support.sql"
         ],
         "migrations_path": "docs/docs-api/pomo/migrations/"
     }

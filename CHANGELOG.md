@@ -9,6 +9,8 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+## [2.32.0] — 2026-12-10
+
 ### Ajouté
 
 - `pomo` v2.0.0 — backend de la PWA Pomodoro (directive pomodoro #690). `app_id` `pomodoro` ajouté à la liste officielle (`verify-code` / `login` créent le lien compte ↔ application) ; origine CORS `https://pomodoro.journauxdebord.com` ajoutée (dev et prod ; `http://localhost:5173` reste dev seulement). Ph1B `POST /pomo/support` (JWT) : enregistrement, `reference_id` `SUP-AAAA-NNNNNN`, courriel équipe (`ACCESS_ADMIN_NOTIFY_EMAIL`) et confirmation, 5 demandes/heure/compte (429). Ph2 synchro « local d'abord » (JWT, par utilisateur) : `GET/POST /pomo/sessions`, `PUT/DELETE /pomo/sessions/{id}`, idem `/pomo/tasks`, `GET/PUT /pomo/settings` (document JSON opaque ≤ 64 Kio) — ids UUID v4 générés par le client (rejeu de `POST` → 200 sans effet, id d'un autre compte → 409), suppressions en tombstones, delta `?since=` → `{items, deleted, serverTime}` (comparaison inclusive), `updatedAt` serveur et `If-Unmodified-Since` → 409 avec `data.current`, fusion partielle sur `PUT`. Pas de `/pomo/stats` ni de Stripe (Ph3 abandonnée). Export du compte (`GET /users/me/export`, complet) : sections `pomo_sessions`, `pomo_tasks`, `pomo_settings`, `pomo_support_requests`. `POST /pomo/engagement` (Ph1A) conservé en attendant le transfert des données de `pomo-api`. Migration `docs/20261210_pomo_sync_support.sql` (4 tables, FK `users.id` en cascade), appliquée sur dev et prod (2026-12-10) ; déployé en prod le 2026-12-10, retour pomodoro. Doc `API_POMO_ENDPOINTS_v2_0_0.json` (renommé depuis v1_0_0) et `GUIDE.md` réécrits. Test `test_pomo_sync.php` (90 contrôles).
