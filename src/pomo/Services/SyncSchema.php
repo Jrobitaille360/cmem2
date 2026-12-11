@@ -28,6 +28,7 @@ final class SyncSchema
         ],
         'tasks' => [
             'table'  => 'pomo_tasks',
+            'filters' => ['cmemProjectId'], // GET /pomo/tasks?cmemProjectId=N
             'fields' => [
                 'title'              => ['col' => 'title',               'type' => 'string',   'required' => true, 'min_len' => 1, 'max' => 255],
                 'description'        => ['col' => 'description',         'type' => 'text',     'nullable' => true, 'max' => 10000, 'default' => null],
@@ -38,6 +39,9 @@ final class SyncSchema
                 'orderIndex'         => ['col' => 'order_index',         'type' => 'int',      'default' => 0],
                 'createdAt'          => ['col' => 'created_at',          'type' => 'datetime', 'default' => 'now'],
                 'completedAt'        => ['col' => 'completed_at',        'type' => 'datetime', 'nullable' => true, 'default' => null],
+                // Liens cmemweb (directive pomodoro #744) — non vérifiés contre /projets.
+                'cmemProjectId'      => ['col' => 'cmem_project_id',     'type' => 'int',      'nullable' => true, 'min' => 1, 'max' => 4294967295, 'default' => null],
+                'cmemTaskId'         => ['col' => 'cmem_task_id',        'type' => 'int',      'nullable' => true, 'min' => 1, 'max' => 4294967295, 'default' => null],
             ],
         ],
     ];

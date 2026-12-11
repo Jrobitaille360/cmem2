@@ -39,20 +39,28 @@ class SyncResource
     /**
      * Lignes vivantes de l'utilisateur (sans $since) ou delta depuis $since
      * (lignes modifiées, tombstones incluses ; >= pour ne rien perdre à la seconde près).
+     * $filters : colonne → valeur exacte (colonnes issues de SyncSchema, jamais de l'entrée brute).
+     *
+     * @param array<string, int|string> $filters
      */
-    public function listForUser(int $userId, ?string $since): array
+    public function listForUser(int $userId, ?string $since, array $filters = []): array
     {
+        $where  = ['user_id = ?'];
+        $params = [$userId];
         if ($since === null) {
-            $st = $this->db->prepare(
-                "SELECT * FROM `{$this->table}` WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at, id"
-            );
-            $st->execute([$userId]);
+            $where[] = 'deleted_at IS NULL';
         } else {
-            $st = $this->db->prepare(
-                "SELECT * FROM `{$this->table}` WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at, id"
-            );
-            $st->execute([$userId, $since]);
+            $where[]  = 'updated_at >= ?';
+            $params[] = $since;
         }
+        foreach ($filters as $col => $value) {
+            $where[]  = "`{$col}` = ?";
+            $params[] = $value;
+        }
+        $st = $this->db->prepare(
+            "SELECT * FROM `{$this->table}` WHERE " . implode(' AND ', $where) . ' ORDER BY updated_at, id'
+        );
+        $st->execute($params);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 

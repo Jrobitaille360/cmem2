@@ -12,6 +12,7 @@ use Pomo\Services\SyncSchema;
  * SyncController — /pomo/sessions et /pomo/tasks (Ph2, directive pomodoro #690).
  *
  *   GET    /pomo/{res}[?since=ISO]  → {items, deleted, serverTime}
+ *          /pomo/tasks?cmemProjectId=N → même forme, filtrée sur le projet cmemweb lié
  *   POST   /pomo/{res}              → 201 (créée) | 200 (rejeu, état inchangé) | 409 (supprimée / id pris)
  *   PUT    /pomo/{res}/{id}         → 200, fusion partielle ; If-Unmodified-Since → 409
  *   DELETE /pomo/{res}/{id}         → 200 tombstone (idempotent) ; If-Unmodified-Since → 409
@@ -39,10 +40,32 @@ class SyncController
             }
         }
 
+        // Filtres de liste (?cmemProjectId= sur /pomo/tasks, directive pomodoro #744) :
+        // égalité sur la valeur courante, tombstones comprises dans le delta.
+        $filters    = [];
+        $filterable = SyncSchema::RESOURCES[$this->resource]['filters'] ?? [];
+        foreach (['cmemProjectId'] as $key) {
+            if (!array_key_exists($key, $_GET)) {
+                continue;
+            }
+            $raw = $_GET[$key];
+            if (!in_array($key, $filterable, true)) {
+                Response::error('Données invalides', [
+                    ['field' => $key, 'code' => 'invalid_filter', 'message' => "{$key} n'est pas un filtre de cette ressource"],
+                ], 422);
+            }
+            if (!is_string($raw) || !preg_match('/^[1-9]\d{0,9}$/', $raw) || (int) $raw > 4294967295) {
+                Response::error('Données invalides', [
+                    ['field' => $key, 'code' => 'invalid_value', 'message' => "{$key} doit être un entier ≥ 1"],
+                ], 422);
+            }
+            $filters[SyncSchema::RESOURCES[$this->resource]['fields'][$key]['col']] = (int) $raw;
+        }
+
         $serverTime = $this->model->serverNow();
         $items   = [];
         $deleted = [];
-        foreach ($this->model->listForUser((int) $user['user_id'], $since) as $row) {
+        foreach ($this->model->listForUser((int) $user['user_id'], $since, $filters) as $row) {
             if ($row['deleted_at'] !== null) {
                 $deleted[] = $row['id'];
             } else {

@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Pomo — liens cmemweb sur les tâches (directive pomodoro #744) : champs `cmemTaskId` et `cmemProjectId` (entier ≥ 1 ou `null`, défaut `null`, indépendants) acceptés en `POST /pomo/tasks` et `PUT /pomo/tasks/{id}` (fusion partielle, `null` retire le lien), renvoyés dans les listes et le delta `?since=`. Non vérifiés contre `/projets` (le client gère le `404`) ; non entier ou ≤ 0 → `422`. `cmemProjectId` permet de rattacher une tâche Pomo à un projet entier, avec ou sans tâche précise. Filtre `GET /pomo/tasks?cmemProjectId=N` (combinable avec `?since=`, égalité sur la valeur courante, tombstones du projet incluses dans le delta ; entier ≥ 1 sinon `422`, `422 invalid_filter` sur `/pomo/sessions`). Migration `docs/20261211_pomo_tasks_cmem_links.sql` (`ALTER TABLE pomo_tasks` : `cmem_project_id`, `cmem_task_id`, sans FK). Docs `GUIDE.md` et `API_POMO_ENDPOINTS_v3_0_0.json`, tests `test_pomo_sync.php` (5.15 à 5.39).
+
 ### Retiré
 
 - **BREAKING (pomo 3.0.0)** — Ph1A retirée (directive pomodoro #701) : `POST /pomo/engagement` (waitlist / sondage public) répond désormais 404. Aucune donnée de l'ancienne API pomo-api n'est transférée (décision du 2026-12-10 : la PWA v2 repart sans reprise, l'app Flutter v1.2.1 n'appelle pas cmem2_API). Code retiré : `EngagementController`, modèle `Engagement`, `EngagementValidator` ; le middleware pomo résout désormais le JWT sur toutes les routes. `Pomo\Services\MaintenanceService` ne compte plus `pomo_engagements`, `AccountPurgeService` ne la purge plus.
