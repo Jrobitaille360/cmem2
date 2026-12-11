@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Sécurité
+
+- `docs/docs-api/core/migrations/create_proc_reset_auth_groups.sql` : retrait des deux `INSERT` d'amorçage (`users` : hashes bcrypt de l'admin et de `user@cmem2.com` ; `api_keys` : hashes des clés « Bootstrap API Key ») publiés dans le dépôt public (task #702). Aucun compte dev ou prod n'utilise ces hashes et les clés API n'existent plus depuis v2.0.0 : aucune rotation requise. L'historique git conserve l'ancien contenu.
+
 ## [2.32.0] — 2026-12-10
 
 ### Ajouté

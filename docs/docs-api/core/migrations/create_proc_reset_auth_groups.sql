@@ -668,14 +668,6 @@ CREATE TABLE IF NOT EXISTS `plan_invitations` (
   CONSTRAINT `fk_plan_invitations_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO `users` ( `name`, `email`, `password_hash`, `role`, `plan_id`, `plan_expires_at`, `plan_auto_renew`, `profile_image`, `bio`, `phone`, `date_of_birth`, `location`, `email_verified`, `last_login`, `payment_status`, `license_expires_at`, `payment_plan`, `payment_date`, `created_at`, `deleted_at`, `updated_at`) VALUES
-( 'Super Administrator', 'jrobitaille04@pm.me', '$2y$10$DpigB/HxAjN/IKOtkSOLz.4gJ2baJUMlUg2hibvSzKbadjm.xVM4S', 'ADMINISTRATEUR', 1, NULL, 0, NULL, NULL, NULL, NULL, NULL, 1, '2025-10-28 20:16:28', 'pending', NULL, 'basic', NULL, '2025-10-27 19:37:01', NULL, '2025-10-30 02:32:36'),
-( 'Utilisateur Test', 'user@cmem2.com', '$2y$10$ySaVqxDEwZLH0hCtXPOltuER2D6exPPCqz2QSn3v/rxMFVXHlLgMS', 'UTILISATEUR', 1, NULL, 0, 'default.jpg', NULL, NULL, NULL, NULL, 1, '2025-10-29 00:07:33', 'pending', NULL, 'basic', NULL, '2025-10-27 23:56:04', NULL, '2025-10-30 02:25:26');
-
-INSERT INTO `api_keys` ( `user_id`, `plan_id`, `plan_limited`, `name`, `key_prefix`, `key_hash`, `last_4`, `scopes`, `environment`, `rate_limit_per_minute`, `rate_limit_per_hour`, `total_requests`, `last_used_at`, `last_used_ip`, `expires_at`, `revoked_at`, `revoked_reason`, `metadata`, `notes`, `created_at`, `updated_at`, `deleted_at`) VALUES
-( 1, NULL, 0, 'Bootstrap API Key', 'ag_live', 'f9281a209030ab51f15c66e56ff6f55bb556fab82032919505ee3ea20fe589c4', 'b6d8', '[\"read\",\"write\"]', 'production', 100, 5000, 0, NULL, NULL, NULL, NULL, NULL, NULL, 'API key créée par le script de bootstrap', '2025-10-30 02:32:40', '2025-10-30 02:32:40', NULL),
-( 2, NULL, 0, 'Bootstrap API Key', 'ag_live', '36577224f257ec561c9f0f7330420f2c6996308e199bc115a24f91b9659f9f0c', 'eefc', '[\"read\",\"write\"]', 'production', 100, 5000, 0, NULL, NULL, NULL, NULL, NULL, NULL, 'API key créée par le script de bootstrap', '2025-10-30 02:32:44', '2025-10-30 02:32:44', NULL);
-
 END //
 
 DELIMITER ;
