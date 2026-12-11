@@ -4,7 +4,6 @@ namespace Pomo\Routing;
 
 use AuthGroups\Routing\BaseRouteHandler;
 use AuthGroups\Utils\Response;
-use Pomo\Controllers\EngagementController;
 use Pomo\Controllers\SettingsController;
 use Pomo\Controllers\SupportController;
 use Pomo\Controllers\SyncController;
@@ -12,14 +11,14 @@ use Pomo\Controllers\SyncController;
 /**
  * PomoRouteHandler — gestionnaire unique pour toutes les routes /pomo/*
  *
- * Ph1A : POST /pomo/engagement                  — public (conservé : transfert pomo-api à venir)
+ * Ph1A (POST /pomo/engagement) retirée — directive pomodoro #701, aucune donnée pomo-api transférée → 404.
  * Ph1B : POST /pomo/support                     — JWT
  * Ph2  : GET|POST /pomo/sessions, PUT|DELETE /pomo/sessions/{id}  — JWT
  *        GET|POST /pomo/tasks,    PUT|DELETE /pomo/tasks/{id}     — JWT
  *        GET|PUT  /pomo/settings                                   — JWT
  * Ph3 (Stripe) et /pomo/stats : non implémentés (directive pomodoro #690) → 404.
  *
- * Auth optionnelle : JWT résolu s'il est présent ; les routes protégées exigent $user.
+ * Auth optionnelle : JWT résolu s'il est présent ; les routes connues exigent $user (sinon 401).
  */
 class PomoRouteHandler extends BaseRouteHandler
 {
@@ -29,11 +28,7 @@ class PomoRouteHandler extends BaseRouteHandler
     {
         return [
             function (array $request): array {
-                $segments = $request['segments'] ?? [];
-                // Ph1A reste publique : ne pas exiger ni résoudre de JWT pour elle.
-                $request['user'] = ($segments[1] ?? '') === 'engagement'
-                    ? null
-                    : $this->authService?->authenticate();
+                $request['user'] = $this->authService?->authenticate();
                 return $request;
             },
         ];
@@ -54,11 +49,6 @@ class PomoRouteHandler extends BaseRouteHandler
         $action = $segments[1] ?? '';
         $id     = $segments[2] ?? null;
         $extra  = isset($segments[3]);
-
-        if ($action === 'engagement' && $method === 'POST' && $id === null) {
-            (new EngagementController())->submit();
-            return;
-        }
 
         $isSync = in_array($action, ['sessions', 'tasks'], true);
         $known  = ($action === 'support' && $id === null)

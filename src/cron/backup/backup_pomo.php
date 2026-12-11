@@ -29,11 +29,14 @@ $outFile   = "{$destDir}/cmem2_{$module}_{$stamp}.sql";
 
 // Tables existantes — ajouter ici au fur et à mesure
 $tables = [
-    'pomo_engagements',
+    'pomo_support_requests',
+    'pomo_sessions',
+    'pomo_tasks',
+    'pomo_settings',
 ];
 
 // Détection des tables futures optionnelles
-$optionalTables = ['pomo_support', 'pomo_sync', 'pomo_subscriptions'];
+$optionalTables = [];
 foreach ($optionalTables as $t) {
     $exists = $pdo->query(
         "SELECT COUNT(*) FROM information_schema.tables

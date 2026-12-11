@@ -158,7 +158,7 @@ src/<module>/
 | `src/booking/` | `Booking\` | Public booking — host slot page, materialized zones, token-based cancellation |
 | `src/carte_ouverte/` | `CarteOuverte\` | Carte ouverte — public `/carte/couches` (provenance), `/carte/fiche` (point × 5 "terrain" layers, MariaDB spatial + PHP point-in-polygon, road works within 500 m, PQI projects by municipality) and `/carte/travaux` (raw GeoJSON), CLI import per municipality, cron ingestion of 6 road-works sources + PQI (`import_travaux.php`), coordinates never logged |
 | `src/app_words/` | `AppWords\` | Shared validated word lists per app (Wondloop « Mot du jour ») — public `GET/POST /apps/{app}/words` (ETag/304, guest adds re-verified on Wiktionary, rate-limited), admin block/purge |
-| `src/pomo/` | `Pomo\` | Engagement waitlist and support forms |
+| `src/pomo/` | `Pomo\` | Pomodoro PWA backend — support form, sessions/tasks/settings sync |
 | `src/puzzle/` | `Puzzle\` | Collaborative puzzle with pick/drop mechanics |
 | `src/access/` | `Access\` | Approval-based access: account status, invitations, module grants, resource caps, AI budget, `/v2/access/status` |
 | `src/assistant/` | `Assistant\` | Claude chat assistant — `/assistant/*` (JSON/SSE chat, history, Loi 25 consent, task/reminder tools, PENDING delete confirmation), shared AI budget, per-user SMTP for reminder emails (`/assistant/smtp`) |

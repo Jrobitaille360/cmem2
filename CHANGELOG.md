@@ -9,6 +9,16 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Retiré
+
+- **BREAKING (pomo 3.0.0)** — Ph1A retirée (directive pomodoro #701) : `POST /pomo/engagement` (waitlist / sondage public) répond désormais 404. Aucune donnée de l'ancienne API pomo-api n'est transférée (décision du 2026-12-10 : la PWA v2 repart sans reprise, l'app Flutter v1.2.1 n'appelle pas cmem2_API). Code retiré : `EngagementController`, modèle `Engagement`, `EngagementValidator` ; le middleware pomo résout désormais le JWT sur toutes les routes. `Pomo\Services\MaintenanceService` ne compte plus `pomo_engagements`, `AccountPurgeService` ne la purge plus.
+- Migration `docs/20261211_drop_pomo_engagements.sql` : `DROP TABLE IF EXISTS pomo_engagements` (à appliquer après déploiement du code).
+- Docs : `API_POMO_ENDPOINTS_v2_0_0.json` → `API_POMO_ENDPOINTS_v3_0_0.json`, `GUIDE.md`, `docs/entrypoints.md`, README, `plugin.json` (3.0.0, `public_routes` vide).
+
+### Corrigé
+
+- `src/cron/backup/backup_pomo.php` sauvegarde les tables réelles du plugin (`pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings`) au lieu de la seule `pomo_engagements` et de noms prévisionnels qui n'existent pas.
+
 ### Sécurité
 
 - `docs/docs-api/core/migrations/create_proc_reset_auth_groups.sql` : retrait des deux `INSERT` d'amorçage (`users` : hashes bcrypt de l'admin et de `user@cmem2.com` ; `api_keys` : hashes des clés « Bootstrap API Key ») publiés dans le dépôt public (task #702). Aucun compte dev ou prod n'utilise ces hashes et les clés API n'existent plus depuis v2.0.0 : aucune rotation requise. L'historique git conserve l'ancien contenu.

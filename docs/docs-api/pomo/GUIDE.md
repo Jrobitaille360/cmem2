@@ -1,14 +1,13 @@
 # Guide — Plugin Pomo (Pomodoro)
 
-Version 2.0.0 · Base URL : `/pomo`
+Version 3.0.0 · Base URL : `/pomo`
 
-> Référence complète : [API_POMO_ENDPOINTS_v2_0_0.json](API_POMO_ENDPOINTS_v2_0_0.json)
+> Référence complète : [API_POMO_ENDPOINTS_v3_0_0.json](API_POMO_ENDPOINTS_v3_0_0.json)
 
 ## Table des matières
 
 - [Vue d'ensemble](#vue-densemble)
 - [Authentification et CORS](#authentification-et-cors)
-- [Engagement (Ph1A)](#engagement-ph1a)
 - [Support (Ph1B)](#support-ph1b)
 - [Synchronisation (Ph2)](#synchronisation-ph2)
 - [Erreurs](#erreurs)
@@ -24,7 +23,7 @@ connexion active la synchronisation.
 
 | Phase | Contenu | Statut |
 | - | - | - |
-| Ph1A | Engagement public (waitlist, sondage) | Actif — retrait prévu après le transfert des données de `pomo-api` |
+| Ph1A | Engagement public (waitlist, sondage) | Retirée en 3.0.0 (directive #701) — `POST /pomo/engagement` → 404, aucune donnée `pomo-api` transférée |
 | Ph1B | Support (formulaire, courriels équipe et confirmation) | **Actif** |
 | Ph2 | Sync sessions, tâches, paramètres | **Actif** |
 | Ph3 | Abonnements Stripe | Abandonnée — non implémentée |
@@ -36,10 +35,7 @@ partir des sessions synchronisées.
 
 ## Authentification et CORS
 
-| Route | Auth |
-| - | - |
-| `POST /pomo/engagement` | Aucune |
-| Toutes les autres | `Authorization: Bearer <jwt>` |
+Toutes les routes exigent `Authorization: Bearer <jwt>`.
 
 Le JWT s'obtient par OTP, comme cmem_web : `POST /auth/send-code` puis
 `POST /auth/verify-code` avec `app_id=pomodoro` (crée le lien compte ↔ application,
@@ -48,16 +44,6 @@ visible dans `GET /users/me/apps`), renouvellement par `POST /auth/refresh`.
 Origines CORS acceptées : `https://pomodoro.journauxdebord.com` (dev et prod),
 `http://localhost:5173` (serveur Vite, dev seulement). `If-Unmodified-Since` fait partie
 des en-têtes autorisés.
-
----
-
-## Engagement (Ph1A)
-
-### POST /pomo/engagement
-
-Inscription à la waitlist (`type=waitlist`, un seul enregistrement par courriel, 409 si
-doublon) ou sondage (`type=survey`, clés `q1`–`q5` valant `yes` | `no` | `maybe`).
-Réponse `201` : `data.reference_id` (entier). Contrat détaillé dans le JSON.
 
 ---
 
@@ -207,10 +193,10 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 
 | Code | Signification |
 | - | - |
-| 401 | JWT absent ou invalide (toutes routes sauf engagement) |
-| 404 | Ressource inconnue, supprimée ou d'un autre compte ; route hors contrat (`/pomo/stats`, `/pomo/stripe/webhook`) |
+| 401 | JWT absent ou invalide |
+| 404 | Ressource inconnue, supprimée ou d'un autre compte ; route hors contrat (`/pomo/engagement`, `/pomo/stats`, `/pomo/stripe/webhook`) |
 | 405 | Méthode non prise en charge sur une route existante |
-| 409 | Conflit `If-Unmodified-Since`, id pris, ressource supprimée, doublon waitlist |
+| 409 | Conflit `If-Unmodified-Since`, id pris, ressource supprimée |
 | 422 | Validation — détail dans `errors[{ field, code, message }]` |
 | 429 | Trop de demandes de support |
 
@@ -220,5 +206,6 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 
 | Fichier | Description |
 | - | - |
-| [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) |
+| [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) — historique, retirée |
 | `docs/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
+| `docs/20261211_drop_pomo_engagements.sql` | `DROP TABLE pomo_engagements` (3.0.0) |

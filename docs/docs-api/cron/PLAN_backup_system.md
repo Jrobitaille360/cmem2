@@ -174,8 +174,7 @@ avant d'exporter. La ligne de log inclut le nombre de lignes supprimées.
 
 ### backup_pomo.php — ménage
 
-Aucun ménage prévu pour `pomo_engagements` — toutes les données sont utiles
-pour les statistiques à long terme.
+Aucun ménage (`pomo_engagements` retirée en pomo 3.0.0, directive #701).
 
 ---
 
@@ -273,12 +272,14 @@ Deux modes complémentaires :
 | 8 | `puzzle_shared_pieces`      |
 | 9 | `puzzle_shared_events`      |
 
-### backup_pomo.php (1+ table)
+### backup_pomo.php (4 tables)
 
-| #  | Table                                                          |
-| -- | -------------------------------------------------------------- |
-| 1  | `pomo_engagements`                                             |
-| 2+ | (tables futures : pomo_support, pomo_sync, pomo_subscriptions) |
+| # | Table |
+| - | - |
+| 1 | `pomo_support_requests` |
+| 2 | `pomo_sessions` |
+| 3 | `pomo_tasks` |
+| 4 | `pomo_settings` |
 
 ---
 

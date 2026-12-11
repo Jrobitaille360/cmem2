@@ -1,14 +1,14 @@
 {
   "api": {
     "name": "Pomo API",
-    "version": "2.0.0",
-    "description": "Plugin Pomodoro de cmem2, backend de la PWA Pomodoro (app_id = pomodoro, directive pomodoro #690). Support (Ph1B), synchronisation « local d'abord » des sessions, tâches et paramètres (Ph2) ; engagement public (Ph1A) conservé en attendant le transfert des données de pomo-api. Pas d'abonnement Stripe (Ph3 abandonnée) ni de /pomo/stats : le client calcule ses statistiques à partir des sessions.",
+    "version": "3.0.0",
+    "description": "Plugin Pomodoro de cmem2, backend de la PWA Pomodoro (app_id = pomodoro, directive pomodoro #690). Support (Ph1B), synchronisation « local d'abord » des sessions, tâches et paramètres (Ph2). Ph1A (POST /pomo/engagement) retirée en 3.0.0 (directive pomodoro #701), aucune donnée pomo-api transférée. Pas d'abonnement Stripe (Ph3 abandonnée) ni de /pomo/stats : le client calcule ses statistiques à partir des sessions.",
     "generated": "2026-04-02",
-    "reviewed": "2026-12-10",
+    "reviewed": "2026-12-11",
     "base_url": "/pomo",
     "authentication": {
-      "types": ["NONE", "JWT"],
-      "description": "POST /pomo/engagement : aucune authentification. Toutes les autres routes : Authorization: Bearer <jwt>, obtenu par OTP (POST /auth/send-code puis /auth/verify-code avec app_id=pomodoro, qui crée le lien compte ↔ application). Sans JWT valide → 401."
+      "types": ["JWT"],
+      "description": "Toutes les routes : Authorization: Bearer <jwt>, obtenu par OTP (POST /auth/send-code puis /auth/verify-code avec app_id=pomodoro, qui crée le lien compte ↔ application). Sans JWT valide → 401."
     },
     "notes": [
       "CORS : https://pomodoro.journauxdebord.com (dev et prod) et http://localhost:5173 (dev seulement) sont acceptés",
@@ -17,45 +17,11 @@
       "updatedAt est posé par le serveur ; If-Unmodified-Since (date HTTP ou ISO) sur PUT/DELETE et PUT /pomo/settings : différent de updatedAt → 409 avec data.current = état serveur",
       "DELETE = tombstone : la ressource disparaît des listes et apparaît dans deleted[] du delta ?since=",
       "Delta : passer le serverTime de la réponse précédente comme since ; comparaison inclusive (>=), un élément peut revenir deux fois, jamais être manqué",
-      "Les routes /pomo/stats, /pomo/sync/* et /pomo/stripe/webhook n'existent pas (404)",
+      "Les routes /pomo/engagement (retirée en 3.0.0), /pomo/stats, /pomo/sync/* et /pomo/stripe/webhook n'existent pas (404)",
       "Toutes les tables sont liées à users.id en ON DELETE CASCADE"
     ]
   },
   "endpoints": {
-    "public": {
-      "description": "Phase 1A — engagement MVP, sans authentification (retrait prévu après le transfert des données pomo-api)",
-      "base_path": "/pomo",
-      "auth_required": false,
-      "routes": [
-        {
-          "method": "POST",
-          "path": "/pomo/engagement",
-          "description": "Soumettre un engagement MVP — waitlist (courriel) ou sondage (5 questions oui/non/peut-être). Chaque soumission identifie l'appareil via device_id.",
-          "body": {
-            "type": "string (required) — 'waitlist' | 'survey'",
-            "device_id": "string (required) — UUID stable côté client, max 36 chars",
-            "email": "string (required si type=waitlist) — courriel valide, 3–254 chars",
-            "responses": "object (required si type=survey) — clés q1 à q5, valeurs 'yes' | 'no' | 'maybe'",
-            "suggestion": "string (optional) — texte libre, si type=survey",
-            "platform": "string (optional) — 'android' | 'ios' | 'web' | 'windows' | 'macos' | 'linux'",
-            "language": "string (optional) — code langue, max 16 chars",
-            "app_version": "string (optional) — ex. '1.0.0', max 32 chars",
-            "build_number": "string (optional) — ex. '42', max 32 chars",
-            "session_duration": "integer (optional) — durée de la session en secondes",
-            "network_status": "string (optional) — 'online' | 'offline'",
-            "timestamp_utc": "datetime (required) — horodatage ISO 8601 UTC côté client"
-          },
-          "response_success": {
-            "http_status": 201,
-            "body": { "success": true, "data": { "reference_id": "integer — ID de l'enregistrement créé" } }
-          },
-          "errors": {
-            "409": "type=waitlist — courriel déjà enregistré dans la waitlist",
-            "422": "Erreur de validation — errors: [{field, code, message}]"
-          }
-        }
-      ]
-    },
     "support": {
       "description": "Phase 1B — formulaire de support",
       "base_path": "/pomo/support",
@@ -223,7 +189,6 @@
     }
   },
   "db_tables": {
-    "pomo_engagements": "Ph1A — migrations/001_pomo_engagement.sql",
     "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
     "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",

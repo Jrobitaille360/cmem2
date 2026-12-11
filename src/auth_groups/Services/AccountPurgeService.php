@@ -306,9 +306,6 @@ class AccountPurgeService
                 $report['login_attempts'] += $count;
             }
         }
-
-        // pomo_engagements : courriel facultatif, aucun lien de clé étrangère.
-        $report['tokens_deleted'] += self::deleteWhere($db, 'pomo_engagements', 'email', $email, $dryRun);
     }
 
     /**

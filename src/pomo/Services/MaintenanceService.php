@@ -3,7 +3,6 @@
 namespace Pomo\Services;
 
 use Core\Maintenance\MaintenanceTaskInterface;
-use AuthGroups\Services\LogService;
 
 class MaintenanceService implements MaintenanceTaskInterface
 {
@@ -29,29 +28,8 @@ class MaintenanceService implements MaintenanceTaskInterface
             'warnings'     => [],
         ];
 
-        // pomo_engagements est immuable (données analytiques).
-        // On compte uniquement pour le rapport.
-        $this->countEngagements($db, $result);
+        // Aucune opération : pomo_engagements (Ph1A) retirée (directive #701).
 
         return $result;
-    }
-
-    // -------------------------------------------------------------------------
-
-    private function countEngagements(\PDO $db, array &$result): void
-    {
-        try {
-            $stmt = $db->query("SELECT COUNT(*) FROM pomo_engagements");
-            $result['rows_counted']['pomo_engagements (total)'] = (int) $stmt->fetchColumn();
-
-            $stmt = $db->query("SELECT COUNT(*) FROM pomo_engagements WHERE type = 'waitlist'");
-            $result['rows_counted']['pomo_engagements (waitlist)'] = (int) $stmt->fetchColumn();
-
-            $stmt = $db->query("SELECT COUNT(*) FROM pomo_engagements WHERE type = 'survey'");
-            $result['rows_counted']['pomo_engagements (survey)'] = (int) $stmt->fetchColumn();
-        } catch (\Throwable $e) {
-            $result['errors'][] = 'countEngagements: ' . $e->getMessage();
-            LogService::error('Maintenance[pomo] countEngagements', ['exception' => $e->getMessage()]);
-        }
     }
 }

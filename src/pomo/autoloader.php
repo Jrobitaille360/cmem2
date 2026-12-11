@@ -1,7 +1,7 @@
 <?php
 /**
  * Autoloader pour le plugin Pomo
- * Module: pomo — Pomodoro (engagement MVP, support, sync cloud, Stripe)
+ * Module: pomo — Pomodoro (support, sync sessions/tâches/paramètres)
  */
 
 // Autoloader pour le namespace Core (PluginInterface, AbstractPlugin, PluginManager)
@@ -26,7 +26,6 @@ spl_autoload_register(function ($className) {
     // Pomo\Routing\...        → src/pomo/Routing/....php
     // Pomo\Controllers\...    → src/pomo/Controllers/....php
     // Pomo\Models\...         → src/pomo/Models/....php
-    // Pomo\Validators\...     → src/pomo/Validators/....php
     // Pomo\Services\...       → src/pomo/Services/....php
     $relative = str_replace('\\', '/', substr($className, 5));
     $classFile = __DIR__ . '/' . $relative . '.php';

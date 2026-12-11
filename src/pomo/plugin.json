@@ -1,7 +1,7 @@
 {
     "name": "Pomo",
-    "version": "2.0.0",
-    "description": "Plugin Pomodoro — backend de la PWA (app_id pomodoro) : support (Ph1B), synchronisation sessions/tâches/paramètres (Ph2), engagement public (Ph1A, retrait après transfert pomo-api). Pas de Stripe ni de /pomo/stats.",
+    "version": "3.0.0",
+    "description": "Plugin Pomodoro — backend de la PWA (app_id pomodoro) : support (Ph1B), synchronisation sessions/tâches/paramètres (Ph2). Ph1A (/pomo/engagement) retirée en 3.0.0. Pas de Stripe ni de /pomo/stats.",
     "author": "CMEM Team",
     "namespace": "Pomo",
     "main_class": "Pomo\\PomoPlugin",
@@ -12,9 +12,7 @@
     },
     "routes": {
         "prefix": "/pomo",
-        "public_routes": [
-            "/pomo/engagement"
-        ],
+        "public_routes": [],
         "auth_routes": [
             "/pomo/support",
             "/pomo/sessions",
@@ -24,8 +22,8 @@
     },
     "database": {
         "migrations": [
-            "001_pomo_engagement.sql",
-            "../../../v-2-32-0/20261210_pomo_sync_support.sql"
+            "../../../v-2-32-0/20261210_pomo_sync_support.sql",
+            "../../../20261211_drop_pomo_engagements.sql"
         ],
         "migrations_path": "docs/docs-api/pomo/migrations/"
     }
