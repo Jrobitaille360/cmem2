@@ -49,6 +49,7 @@ $tables = [
     'group_stats_snapshot',
     'user_stats_snapshot',
     'platform_stats',
+    'support_requests',
 ];
 
 try {

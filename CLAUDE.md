@@ -101,6 +101,7 @@ php private/tests/test_quiz_timer.php
 php private/tests/test_resource_caps.php
 php private/tests/test_secret_admin.php
 php private/tests/test_stats.php
+php private/tests/test_support.php
 php private/tests/test_tags.php
 php private/tests/test_time_sessions.php
 php private/tests/test_traque.php
@@ -148,7 +149,7 @@ src/<module>/
 
 | Module | Namespace | Purpose |
 | - | - | - |
-| `src/auth_groups/` | `AuthGroups\` | Core: users, JWT auth, groups, files, tags, webhooks, cross-entity links (`/links`) |
+| `src/auth_groups/` | `AuthGroups\` | Core: users, JWT auth, groups, files, tags, webhooks, cross-entity links (`/links`), shared app support (`/support`) |
 | `src/ics/` | `ICS\` | CalDAV/ICS calendar sync (RFC 5545) |
 | `src/jesaisquand/` | `Jesaisquand\` | « Je sais quand » — card decks, server-authoritative turn-based multiplayer (guest player tokens), admin card illustration/credit |
 | `src/quiz/` | `Quiz\` | Real-time quiz sessions with participant tokens |

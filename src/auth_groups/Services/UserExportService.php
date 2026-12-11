@@ -63,6 +63,7 @@ class UserExportService
         'pomo_tasks'            => ['pomo_tasks', 'user_id'],
         'pomo_settings'         => ['pomo_settings', 'user_id'],
         'pomo_support_requests' => ['pomo_support_requests', 'user_id'],
+        'support_requests'      => ['support_requests', 'user_id'],
     ];
 
     public static function build(int $userId, ?string $appId = null): array

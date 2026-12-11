@@ -51,6 +51,10 @@ des en-têtes autorisés.
 
 ### POST /pomo/support
 
+> **Déprécié** (directive pomodoro #743) : alias de `POST /support` avec `app_id=pomodoro`
+> (voir [support/GUIDE.md](../support/GUIDE.md)). Contrat inchangé, stockage dans
+> `support_requests`, limite horaire partagée. Basculer sur `POST /support`.
+
 ```json
 {
   "email": "alice@example.com",

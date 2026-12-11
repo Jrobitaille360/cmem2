@@ -11,7 +11,12 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ### Ajouté
 
+- Support commun à toutes les applications JdB (directive pomodoro #743) : `POST /support` (JWT seulement), corps `{ app_id, email, message, kind?, infos? }`. `app_id` lu dans le corps, la query ou l'en-tête `X-App-Id`, et doit être une application connue (`AppRegistry`). `kind` vaut `support` (défaut), `amelioration` ou `bug`. Réponse `201 { reference_id }` (`SUP-AAAA-NNNNNN`) ; `422` si invalide, `429` au-delà de 5 demandes par heure et par compte, toutes applications confondues. Courriel à l'équipe avec l'`app_id` dans le sujet, confirmation à l'usager. Table commune `support_requests` (migration `docs/20261211_support_requests.sql`, reprise des lignes de `pomo_support_requests` avec les mêmes id et références). Export du compte : section `support_requests` ; sauvegarde `backup_core.php`. Docs `docs/docs-api/support/` (GUIDE + JSON), index `docs/entrypoints.md`. Tests `test_support.php`.
 - Pomo — liens cmemweb sur les tâches (directive pomodoro #744) : champs `cmemTaskId` et `cmemProjectId` (entier ≥ 1 ou `null`, défaut `null`, indépendants) acceptés en `POST /pomo/tasks` et `PUT /pomo/tasks/{id}` (fusion partielle, `null` retire le lien), renvoyés dans les listes et le delta `?since=`. Non vérifiés contre `/projets` (le client gère le `404`) ; non entier ou ≤ 0 → `422`. `cmemProjectId` permet de rattacher une tâche Pomo à un projet entier, avec ou sans tâche précise. Filtre `GET /pomo/tasks?cmemProjectId=N` (combinable avec `?since=`, égalité sur la valeur courante, tombstones du projet incluses dans le delta ; entier ≥ 1 sinon `422`, `422 invalid_filter` sur `/pomo/sessions`). Migration `docs/20261211_pomo_tasks_cmem_links.sql` (`ALTER TABLE pomo_tasks` : `cmem_project_id`, `cmem_task_id`, sans FK). Docs `GUIDE.md` et `API_POMO_ENDPOINTS_v3_0_0.json`, tests `test_pomo_sync.php` (5.15 à 5.39).
+
+### Déprécié
+
+- `POST /pomo/support` devient un alias de `POST /support` avec `app_id=pomodoro` (directive pomodoro #743). Son contrat ne change pas ; il écrit maintenant dans `support_requests` et partage la limite horaire. Il sera retiré quand la PWA Pomodoro aura basculé sur `POST /support`, en même temps que la table `pomo_support_requests` (plus écrite).
 
 ### Retiré
 

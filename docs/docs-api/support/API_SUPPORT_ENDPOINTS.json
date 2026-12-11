@@ -1,0 +1,57 @@
+{
+  "module": {
+    "name": "Support",
+    "version": "1.0.0",
+    "description": "Service de support commun à toutes les applications JdB (directive pomodoro #743) : demandes de support, d'amélioration et de bogue envoyées par les applications clientes, avec l'app_id. Remplace POST /pomo/support, conservé en alias déprécié.",
+    "generated": "2026-12-11",
+    "base_path": "/support",
+    "authentication": {
+      "type": "JWT_BEARER",
+      "header": "Authorization: Bearer {jwt_token}"
+    },
+    "notes": "JWT seulement (pas d'envoi anonyme). app_id requis : champ app_id du corps, sinon ?app_id= en query, sinon en-tête X-App-Id (trim + minuscules) ; doit figurer dans la liste officielle des applications (AppRegistry : cmemweb, puzzle, xmgame, jesaisquand, carteouverte, kestyon, pomodoro). Limite : 5 demandes par heure et par compte, toutes applications confondues (alias /pomo/support compris). Courriel à l'équipe (sujet « [app_id] Type SUP-… ») et confirmation au courriel fourni ; un échec d'envoi n'empêche pas l'enregistrement. Coût nul : courriel et hébergement existants."
+  },
+  "endpoints": {
+    "support": {
+      "description": "Demandes de support des applications",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/support",
+          "description": "Enregistre une demande, notifie l'équipe et confirme au courriel fourni.",
+          "body": {
+            "app_id": "string (required, ou query / en-tête X-App-Id) — application cliente connue",
+            "email": "string (required) — courriel de contact valide, ≤ 254",
+            "message": "string (required) — 1 à 5000 caractères (après trim)",
+            "kind": "string (optional, défaut 'support') — 'support' | 'amelioration' | 'bug'",
+            "infos": "object (optional) — contexte technique libre (platform, appVersion, language, userAgent…), ≤ 4 Kio en JSON"
+          },
+          "example_request": {
+            "app_id": "pomodoro",
+            "email": "usager@example.com",
+            "kind": "amelioration",
+            "message": "Pouvoir lier une tâche à cmemweb",
+            "infos": { "platform": "web", "appVersion": "2.1.0", "language": "fr" }
+          },
+          "response_success": {
+            "http_status": 201,
+            "body": { "success": true, "message": "Demande de support reçue", "data": { "reference_id": "string — 'SUP-AAAA-NNNNNN'" } }
+          },
+          "errors": {
+            "401": "JWT absent ou invalide",
+            "404": "Sous-chemin inconnu (/support/…)",
+            "405": "Méthode autre que POST",
+            "422": "app_id absent ou inconnu, email, message, kind ou infos invalides — errors: [{field, code, message}]",
+            "429": "Plus de 5 demandes dans l'heure pour ce compte"
+          }
+        }
+      ]
+    }
+  },
+  "deprecated_aliases": {
+    "POST /pomo/support": "Même contrat ({ email, message, infos } → 201 { reference_id }), app_id forcé à 'pomodoro'. Déprécié : retiré une fois la PWA Pomodoro basculée sur POST /support."
+  },
+  "db_tables": {
+    "support_requests": "id, reference_id (SUP-AAAA-NNNNNN), app_id, kind, user_id (FK users CASCADE), email, message, infos JSON, created_at UTC — docs/20261211_support_requests.sql (reprise de pomo_support_requests, mêmes id)"
+  }
+}

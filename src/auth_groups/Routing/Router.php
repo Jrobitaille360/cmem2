@@ -14,6 +14,7 @@ use AuthGroups\Routing\RouteHandlers\{
     LinkRouteHandler,
     ModuleRouteHandler,
     AiRouteHandler,
+    SupportRouteHandler,
     V2RouteHandler
 };
 use AuthGroups\Services\{AuthService, LogService};
@@ -48,6 +49,7 @@ class Router
             'links'        => fn() => new LinkRouteHandler($auth),
             'modules'      => fn() => new ModuleRouteHandler($auth),
             'ai'           => fn() => new AiRouteHandler($auth),
+            'support'      => fn() => new SupportRouteHandler($auth),
             'invitations'  => fn() => new \Access\Routing\InvitationRouteHandler($auth),
             'caps'         => fn() => new \Access\Routing\CapsRouteHandler($auth),
             'v2'           => fn() => new V2RouteHandler($auth),

@@ -30,7 +30,8 @@
         {
           "method": "POST",
           "path": "/pomo/support",
-          "description": "Enregistre une demande de support, courriel à l'équipe et confirmation au courriel fourni.",
+          "description": "DÉPRÉCIÉ (directive pomodoro #743) : alias de POST /support avec app_id forcé à 'pomodoro' (docs-api/support/API_SUPPORT_ENDPOINTS.json). Enregistre une demande de support dans support_requests, courriel à l'équipe et confirmation au courriel fourni. Limite horaire partagée avec /support.",
+          "deprecated": true,
           "body": {
             "email": "string (required) — courriel de contact valide, ≤ 254",
             "message": "string (required) — description du problème, ≤ 5000 caractères",
@@ -194,7 +195,7 @@
     }
   },
   "db_tables": {
-    "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql",
+    "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql ; plus écrite depuis #743 (lignes reprises dans support_requests), supprimée avec l'alias",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
     "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id sans FK (docs/20261211_pomo_tasks_cmem_links.sql)",
     "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"
