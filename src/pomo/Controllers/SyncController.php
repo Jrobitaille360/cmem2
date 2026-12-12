@@ -12,7 +12,7 @@ use Pomo\Services\SyncSchema;
  * SyncController — /pomo/sessions et /pomo/tasks (Ph2, directive pomodoro #690).
  *
  *   GET    /pomo/{res}[?since=ISO]  → {items, deleted, serverTime}
- *          /pomo/tasks?cmemProjectId=N → même forme, filtrée sur le projet cmemweb lié
+ *          /pomo/tasks?cmemProjectId=N | ?cmemCalendarId=N → même forme, filtrée sur le lien cmemweb
  *   POST   /pomo/{res}              → 201 (créée) | 200 (rejeu, état inchangé) | 409 (supprimée / id pris)
  *   PUT    /pomo/{res}/{id}         → 200, fusion partielle ; If-Unmodified-Since → 409
  *   DELETE /pomo/{res}/{id}         → 200 tombstone (idempotent) ; If-Unmodified-Since → 409
@@ -40,11 +40,11 @@ class SyncController
             }
         }
 
-        // Filtres de liste (?cmemProjectId= sur /pomo/tasks, directive pomodoro #744) :
+        // Filtres de liste (?cmemProjectId= #744, ?cmemCalendarId= #749, sur /pomo/tasks) :
         // égalité sur la valeur courante, tombstones comprises dans le delta.
         $filters    = [];
         $filterable = SyncSchema::RESOURCES[$this->resource]['filters'] ?? [];
-        foreach (['cmemProjectId'] as $key) {
+        foreach (['cmemProjectId', 'cmemCalendarId'] as $key) {
             if (!array_key_exists($key, $_GET)) {
                 continue;
             }

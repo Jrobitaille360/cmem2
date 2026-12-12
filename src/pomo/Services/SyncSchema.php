@@ -28,7 +28,7 @@ final class SyncSchema
         ],
         'tasks' => [
             'table'  => 'pomo_tasks',
-            'filters' => ['cmemProjectId'], // GET /pomo/tasks?cmemProjectId=N
+            'filters' => ['cmemProjectId', 'cmemCalendarId'], // GET /pomo/tasks?cmemProjectId=N / ?cmemCalendarId=N
             'fields' => [
                 'title'              => ['col' => 'title',               'type' => 'string',   'required' => true, 'min_len' => 1, 'max' => 255],
                 'description'        => ['col' => 'description',         'type' => 'text',     'nullable' => true, 'max' => 10000, 'default' => null],
@@ -42,6 +42,8 @@ final class SyncSchema
                 // Liens cmemweb (directive pomodoro #744) — non vérifiés contre /projets.
                 'cmemProjectId'      => ['col' => 'cmem_project_id',     'type' => 'int',      'nullable' => true, 'min' => 1, 'max' => 4294967295, 'default' => null],
                 'cmemTaskId'         => ['col' => 'cmem_task_id',        'type' => 'int',      'nullable' => true, 'min' => 1, 'max' => 4294967295, 'default' => null],
+                // Calendrier ordinaire (VTODO hors projet, directive pomodoro #749) — non vérifié contre /calendars.
+                'cmemCalendarId'     => ['col' => 'cmem_calendar_id',    'type' => 'int',      'nullable' => true, 'min' => 1, 'max' => 4294967295, 'default' => null],
             ],
         ],
     ];

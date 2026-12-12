@@ -106,10 +106,10 @@
         {
           "method": "GET",
           "path": "/pomo/tasks",
-          "description": "Même contrat que GET /pomo/sessions, pour les tâches. Filtre facultatif cmemProjectId (directive pomodoro #744) : égalité sur la valeur courante du lien ; combiné à since, le delta ne contient que les tâches et tombstones du projet (une tâche dont le lien a changé n'apparaît plus : utiliser le delta non filtré pour la synchro).",
-          "query": { "since": "datetime ISO 8601 (optional)", "cmemProjectId": "integer ≥ 1 (optional) — tâches liées à ce projet cmemweb" },
+          "description": "Même contrat que GET /pomo/sessions, pour les tâches. Filtres facultatifs cmemProjectId (directive pomodoro #744) et cmemCalendarId (#749) : égalité sur la valeur courante du lien ; combiné à since, le delta ne contient que les tâches et tombstones du projet ou du calendrier (une tâche dont le lien a changé n'apparaît plus : utiliser le delta non filtré pour la synchro).",
+          "query": { "since": "datetime ISO 8601 (optional)", "cmemProjectId": "integer ≥ 1 (optional) — tâches liées à ce projet cmemweb", "cmemCalendarId": "integer ≥ 1 (optional) — tâches liées à ce calendrier cmemweb" },
           "response_success": { "http_status": 200, "body": { "success": true, "data": { "items": "Task[]", "deleted": "string[]", "serverTime": "datetime UTC" } } },
-          "errors": { "422": "since invalide, ou cmemProjectId non entier / ≤ 0 (GET /pomo/sessions?cmemProjectId= → 422 invalid_filter)" }
+          "errors": { "422": "since invalide, ou cmemProjectId / cmemCalendarId non entier / ≤ 0 (sur GET /pomo/sessions → 422 invalid_filter)" }
         },
         {
           "method": "POST",
@@ -127,7 +127,8 @@
             "createdAt": "datetime (optional, défaut maintenant) — date de création côté client",
             "completedAt": "datetime|null (optional)",
             "cmemProjectId": "integer ≥ 1|null (optional, défaut null) — id projet cmemweb, non vérifié (directive pomodoro #744)",
-            "cmemTaskId": "integer ≥ 1|null (optional, défaut null) — id tâche cmemweb, non vérifié (directive pomodoro #744)"
+            "cmemTaskId": "integer ≥ 1|null (optional, défaut null) — id tâche cmemweb (projet ou calendrier), non vérifié (directive pomodoro #744)",
+            "cmemCalendarId": "integer ≥ 1|null (optional, défaut null) — id calendrier cmemweb ordinaire (VTODO hors projet), non vérifié (directive pomodoro #749)"
           },
           "response_success": { "http_status": "201 | 200 (rejeu)", "body": { "success": true, "data": "Task" } },
           "errors": { "409": "id pris par un autre compte, ou tâche supprimée", "422": "Champ invalide" }
@@ -190,6 +191,7 @@
       "completedAt": "datetime|null",
       "cmemProjectId": "integer|null — projet cmemweb lié (non vérifié)",
       "cmemTaskId": "integer|null — tâche cmemweb liée (non vérifiée)",
+      "cmemCalendarId": "integer|null — calendrier cmemweb lié (non vérifié)",
       "updatedAt": "datetime — serveur",
       "deletedAt": "null"
     }
@@ -197,7 +199,7 @@
   "db_tables": {
     "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql ; plus écrite depuis #743 (lignes reprises dans support_requests), supprimée avec l'alias",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
-    "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id sans FK (docs/20261211_pomo_tasks_cmem_links.sql)",
+    "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id / cmem_calendar_id sans FK (docs/20261211_pomo_tasks_cmem_links.sql, docs/20261212_pomo_tasks_cmem_calendar.sql)",
     "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"
   }
 }

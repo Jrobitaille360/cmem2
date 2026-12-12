@@ -93,7 +93,7 @@ par heure et par compte (`429`).
 | POST | `/pomo/sessions` | Créer (id client) |
 | PUT | `/pomo/sessions/{id}` | Modifier (fusion partielle) |
 | DELETE | `/pomo/sessions/{id}` | Supprimer (tombstone) |
-| GET | `/pomo/tasks[?since=][&cmemProjectId=]` | Liste complète ou delta, filtrable par projet cmemweb |
+| GET | `/pomo/tasks[?since=][&cmemProjectId=][&cmemCalendarId=]` | Liste complète ou delta, filtrable par projet ou calendrier cmemweb |
 | POST | `/pomo/tasks` | Créer (id client) |
 | PUT | `/pomo/tasks/{id}` | Modifier (fusion partielle) |
 | DELETE | `/pomo/tasks/{id}` | Supprimer (tombstone) |
@@ -181,15 +181,22 @@ toutes les ressources vivantes et `deleted: []`.
 | `completedAt` | Non | Date ou `null` |
 | `cmemProjectId` | Non | Entier ≥ 1 ou `null` (défaut `null`) — id d'un projet cmemweb (`/projets/projects/{id}`) |
 | `cmemTaskId` | Non | Entier ≥ 1 ou `null` (défaut `null`) — id d'une tâche cmemweb (`/projets/tasks/{id}`) |
+| `cmemCalendarId` | Non | Entier ≥ 1 ou `null` (défaut `null`) — id d'un calendrier cmemweb ordinaire (`/calendars/{id}`) |
 
-Liens cmemweb (`cmemProjectId`, `cmemTaskId`) : indépendants l'un de l'autre et **non vérifiés**
-contre `/projets` (le projet ou la tâche peut être supprimé ensuite : le client gère le `404`).
-Sur `PUT`, `null` retire le lien. Non entier ou ≤ 0 → `422`.
+Liens cmemweb (`cmemProjectId`, `cmemCalendarId`, `cmemTaskId`) : indépendants les uns des
+autres et **non vérifiés** contre `/projets` ni `/calendars` (la cible peut être supprimée
+ensuite : le client gère le `404`). Sur `PUT`, `null` retire le lien. Non entier ou ≤ 0 → `422`.
+
+Tâche de calendrier ordinaire (VTODO hors projet, `GET /projets/tasks/{id}` → `404`) : poser
+`cmemCalendarId` + `cmemTaskId` (les ids de tâche sont communs), puis lire ou écrire par
+`GET|PUT /calendars/{cmemCalendarId}/todos/{cmemTaskId}`. Le serveur n'impose aucune
+exclusivité : la PWA pose soit `cmemProjectId`, soit `cmemCalendarId`.
 
 Filtre `GET /pomo/tasks?cmemProjectId=7` (combinable avec `since`) : tâches dont le lien
 **courant** vaut 7, tombstones comprises dans le delta. Une tâche détachée du projet n'y
 apparaît plus : garder le delta non filtré pour la synchronisation. Entier ≥ 1 sinon `422` ;
-sur `/pomo/sessions` → `422` (`invalid_filter`). La PWA lit et met à jour
+sur `/pomo/sessions` → `422` (`invalid_filter`). Même règle pour
+`GET /pomo/tasks?cmemCalendarId=3`. La PWA lit et met à jour
 l'avancement directement avec le même JWT (`GET /projets/projects/{id}/tasks`,
 `PATCH /projets/tasks/{id}`).
 
