@@ -1,6 +1,6 @@
 # Plan — serveur MCP pour Cmemweb (Claude Duet)
 
-Rédigé le 2026-12-10 · bonifié le 2026-12-10 après lecture du code (v2.32.0) · suivi : projet cmem #7, tâche parente #703 (phases #704, #711, #718, #727, #733), tag `mcp`
+Rédigé le 2026-12-10 · bonifié le 2026-12-10 après lecture du code (v2.32.0) · décisions C1-C7 le 2026-12-12 · suivi : projet cmem #7, tâche parente #703 (phases #704, #711, #718, #727, #733), tag `mcp`
 
 ## Recommandation
 
@@ -26,8 +26,8 @@ Constats qui modifient le plan initial ; chacun est repris dans les phases.
 | - | - | - |
 | B1 | `AssistantTools` exige un `conversationId` et journalise ses écritures dans `assistant_actions` via `AssistantStore::logAction()`. | Phase 1 : extraire un petit contrat de journalisation (`ActionLogger`) ; l'assistant garde `AssistantStore`, MCP écrit dans `mcp_audit`. Non-régression `test_assistant.php`. |
 | B2 | La suppression de tâche passe par `propose_delete` (action `PENDING` confirmée dans l'UI de l'assistant). | MCP n'a pas cette UI : `delete_task` appelle directement la suppression douce ; la confirmation est déléguée à Claude via `destructiveHint`. |
-| B3 | `AssistantTools::listEvents()` ne lit que les calendriers **possédés** et **n'expanse pas les récurrences** (« seule la série est listée »). | `list_events` doit utiliser l'expansion d'occurrences ICS (`/events/occurrences/expand`) dès la phase 1, sinon « Qu'est-ce que j'ai demain ? » rate les événements récurrents. Les calendriers partagés dépendent du choix C3. |
-| B4 | `listTasks()` exclut les tâches du module Projets (`project_id IS NULL`). | Phase 1 inchangée ; outils Projets (backlog cmemweb lui-même) remontés en tête de la phase 4. |
+| B3 | `AssistantTools::listEvents()` ne lit que les calendriers **possédés** et **n'expanse pas les récurrences** (« seule la série est listée »). | `list_events` doit utiliser l'expansion d'occurrences ICS (`/events/occurrences/expand`) dès la phase 1, sinon « Qu'est-ce que j'ai demain ? » rate les événements récurrents. Calendriers possédés **et partagés** (C3). |
+| B4 | `listTasks()` exclut les tâches du module Projets (`project_id IS NULL`) et ne lit que les calendriers possédés. Les deux sortes de tâches vivent dans `calendar_todos` ; celles d'un projet sont dans son calendrier caché (`projects.calendar_id`), projets possédés seulement. | Décision C7 : **lecture** des tâches de projet dès la phase 1 (`list_projects` + filtre `project` de `list_tasks`) ; tâches de calendrier lues dans les calendriers possédés et partagés (C3) ; écriture des tâches de projet (hiérarchie, dépendances, `GraphValidator`) en phase 4. |
 | B5 | Schémas `strict` : les champs optionnels sont nullables **et** listés dans `required`. | Ajouter un convertisseur `toMcpSchema()` (retire `strict`, sort des `required` les champs nullables) pour que Claude n'ait pas à envoyer des `null` partout. |
 | B6 | Accès par approbation + grants de modules (`CmemModules::KEYS`). | Nouvelle clé de module `mcp` : `/oauth/authorize` et `/mcp` exigent le grant, en plus du statut de compte. |
 | B7 | Limite de débit générale de 60 req/min. | Tout le trafic Claude sort de `160.79.104.0/21` : une limite par IP mettrait tous les usagers dans le même seau. Limiter `/mcp` par jeton/usager. |
@@ -94,7 +94,7 @@ Nouvelles tables dans `docs/AAAAMMJJ_mcp_oauth.sql` : `oauth_clients`, `oauth_au
 
 ## Outils MCP
 
-Douze outils couvrent l'agenda et les tâches : six en lecture, six en écriture. Chaque outil porte les annotations MCP `readOnlyHint` ou `destructiveHint`.
+Treize outils couvrent l'agenda, les tâches de calendrier et les tâches de projet : sept en lecture, six en écriture. Chaque outil porte les annotations MCP `readOnlyHint` ou `destructiveHint`.
 
 | Outil | Entrées principales | Équivalent cmem2 | Type | Phase |
 | - | - | - | - | - |
@@ -103,11 +103,12 @@ Douze outils couvrent l'agenda et les tâches : six en lecture, six en écriture
 | `get_event` | `calendar_id`, `event_id` | `GET /calendars/{id}/events/{eventId}` | Lecture | 1 |
 | `search_events` | `query`, `start?`, `end?` | nouveau : `LIKE` sur titre et lieu dans `calendar_events` | Lecture | 1 |
 | `get_freebusy` | `start`, `end` | `GET /calendars/{id}/freebusy` | Lecture | 1 |
-| `list_tasks` | `status?`, `due_after?`, `due_before?`, `search?` | `AssistantTools` `list_tasks` | Lecture | 1 |
+| `list_projects` | aucune | `GET /projets/projects` (projets possédés, C7) | Lecture | 1 |
+| `list_tasks` | `status?`, `due_after?`, `due_before?`, `search?`, `calendar_id?`, `project?` (`none` par défaut, id de projet ou `all`) | requête dérivée d'`AssistantTools` `list_tasks`, élargie aux calendriers partagés (C3) et aux tâches de projet (C7) | Lecture | 1 |
 | `create_event` | `title`, `start`, `end` ou `duration`, `all_day?`, `location?`, `description?`, `recurrence_rule?`, `calendar_id?` | `POST /calendars/{id}/events` | Écriture | 3 |
 | `update_event` | `calendar_id`, `event_id`, champs modifiés | `PUT /calendars/{id}/events/{eventId}` | Écriture | 3 |
 | `delete_event` | `calendar_id`, `event_id` | `DELETE /calendars/{id}/events/{eventId}` (corbeille 30 jours) | Écriture, destructif | 3 |
-| `create_task` | `title`, `due?`, `priority?`, `reminders?` | `AssistantTools` `create_task` | Écriture | 3 |
+| `create_task` | `title`, `due?`, `priority?`, `reminders?`, `calendar_id?` | `AssistantTools` `create_task` ; calendrier partagé seulement avec permission d'écriture ; jamais dans un calendrier de projet (phase 4) | Écriture | 3 |
 | `update_task` | `task_id`, champs modifiés, `reminders?` | `AssistantTools` `update_task` et `set_reminder` | Écriture | 3 |
 | `delete_task` | `task_id` | suppression douce directe (B2), corbeille 30 jours | Écriture, destructif | 3 |
 
@@ -117,14 +118,14 @@ Règles communes :
 - **Schémas :** dérivés d'`AssistantTools::definitions()` par `toMcpSchema()` (B5).
 - **Volume :** au plus 50 éléments par réponse, intervalle de 62 jours au plus pour `list_events`.
 - **Réponse :** texte court lisible plus `structuredContent` (JSON) avec les identifiants.
-- **Laissés de côté au début :** participants (`attendees`), suppression définitive (`/hard`), modification d'une seule occurrence récurrente, journaux, module Projets (phase 4).
+- **Laissés de côté au début :** participants (`attendees`), suppression définitive (`/hard`), modification d'une seule occurrence récurrente, journaux, écriture des tâches de projet (phase 4).
 
 ## Sécurité
 
 La règle de base vient d'`AssistantTools` : l'identité vient toujours du jeton, jamais des paramètres envoyés par Claude.
 
 - **Droits par outil :** un jeton sans `calendar.write` ne voit pas les outils d'écriture dans `tools/list` et reçoit une erreur s'il les appelle.
-- **Propriété :** chaque `calendar_id`, `event_id` ou `task_id` passe par la même vérification que l'API (propriétaire ou partage avec droit suffisant). Sinon, réponse « introuvable ».
+- **Propriété :** chaque `calendar_id`, `event_id`, `task_id` ou `project_id` passe par la même vérification que l'API (propriétaire ou partage avec droit suffisant). Sinon, réponse « introuvable ».
 - **Chiffrement de bout en bout :** une tâche ou un journal avec `enc_alg` n'est jamais renvoyé en clair, jamais réécrit, jamais cherché.
 - **Suppressions douces seulement :** corbeille de 30 jours ; aucune route `/hard` exposée.
 - **Texte écrit par d'autres :** descriptions d'agendas partagés ou importés renvoyées comme données, tronquées (2 000 caractères).
@@ -147,28 +148,28 @@ Chaque phase = une version mineure cmem2 avec entrée au `CHANGELOG.md`, doc `do
 
 ### Phase 1 — Squelette et lecture
 
-- **Actions :** plugin `src/mcp/` + `plugin.json` + `.env.example` (`MCP_ENABLED`, `MCP_DEV_ALLOW_JWT`) ; `POST /mcp` JSON-RPC (5 méthodes), `GET`/`DELETE` → 405 ; `ActionLogger` extrait d'`AssistantTools` (B1) ; `toMcpSchema()` (B5) ; six outils en lecture avec expansion des récurrences (B3) ; clé de module `mcp` (B6) ; limite de débit par usager (B7) ; accès dev par JWT avec garde-fou prod.
+- **Actions :** plugin `src/mcp/` + `plugin.json` + `.env.example` (`MCP_ENABLED`, `MCP_DEV_ALLOW_JWT`) ; `POST /mcp` JSON-RPC (5 méthodes), `GET`/`DELETE` → 405 ; `ActionLogger` extrait d'`AssistantTools` (B1) ; `toMcpSchema()` (B5) ; sept outils en lecture avec expansion des récurrences (B3), calendriers possédés et partagés (C3), tâches de projet en lecture (C7) ; clé de module `mcp` (B6) ; limite de débit par usager (B7) ; accès dev par JWT avec garde-fou prod.
 - **Enjeux :** ne rien casser dans l'assistant (refactor B1) ; récurrences correctes dans le fuseau de l'usager.
-- **Tests :** `private/tests/test_mcp.php` (initialize, tools/list, chaque outil lecture, 401 + en-tête, tâche chiffrée masquée, calendrier d'un autre usager refusé, événement récurrent présent, grant absent → refus) ; `test_assistant.php` vert ; MCP Inspector en local.
+- **Tests :** `private/tests/test_mcp.php` (initialize, tools/list, chaque outil lecture, 401 + en-tête, tâche chiffrée masquée, calendrier d'un autre usager refusé, calendrier partagé lu, tâche d'un calendrier partagé listée, tâche de projet listée avec `project=all` et absente par défaut, projet d'un autre usager refusé, événement récurrent présent, grant absent → refus) ; `test_assistant.php` vert ; MCP Inspector en local.
 - **Terminée quand :** suite complète verte sur dev et Inspector lit l'agenda en local.
 
 ### Phase 2 — OAuth
 
-- **Actions :** migration `docs/AAAAMMJJ_mcp_oauth.sql` (STOP : confirmation avant application) ; `/.well-known/*` (deux chemins, B10) ; `/oauth/register`, `/oauth/authorize` (OTP + consentement), `/oauth/token` (code + rafraîchissement rotatif), `/oauth/revoke`, `GET/DELETE /oauth/clients` ; cascade suppression compte + export (B8) ; cron de purge (B9).
+- **Actions :** migration `docs/AAAAMMJJ_mcp_oauth.sql` (STOP : confirmation avant application) ; `/.well-known/*` (deux chemins, B10) ; `/oauth/register`, `/oauth/authorize` (OTP + consentement), `/oauth/token` (code + rafraîchissement rotatif ; scopes de lecture seulement, C2), `/oauth/revoke`, `GET/DELETE /oauth/clients` ; cascade suppression compte + export (B8) ; cron de purge (B9).
 - **Enjeux :** conformité exacte aux exigences Claude (sinon « Couldn't reach the MCP server ») ; aucun JWT cmem2 exposé.
 - **Tests :** PKCE refusé avec mauvais `code_verifier`, URL de retour hors liste refusée, rotation + réutilisation d'un ancien jeton → famille révoquée, code réutilisé refusé, scopes respectés, compte suspendu refusé ; `test_account_deletion` et `test_user_export` étendus ; parcours OAuth de l'Inspector ; Claude Duet branché sur `dev-cmem2` (B12).
 - **Terminée quand :** Claude Duet connecté à dev répond « Qu'est-ce que j'ai demain ? », puis connexion vérifiée en prod après déploiement.
 
 ### Phase 3 — Écriture
 
-- **Actions :** six outils en écriture, droits `*.write`, `mcp_audit` alimenté, `delete_task` direct en suppression douce (B2) ; directive vers `cmem_web` pour la page « Applications connectées » (B11).
+- **Actions :** six outils en écriture, droits `*.write` demandés par une seconde autorisation (C2), `mcp_audit` alimenté, `delete_task` direct en suppression douce (B2) ; directive vers `cmem_web` pour la page « Applications connectées » (B11).
 - **Enjeux :** pas d'écriture sur tâche chiffrée ; confirmation laissée à Claude via `destructiveHint`.
 - **Tests :** chaque outil écriture, refus sans `*.write`, audit sans contenu, suppression → corbeille.
 - **Terminée quand :** un événement créé par Claude apparaît dans Cmemweb et sa suppression le met à la corbeille.
 
 ### Phase 4 — Extensions
 
-- Outils module Projets (lecture puis écriture du backlog cmemweb) — B4, priorité de la phase.
+- Écriture des tâches de projet (création, hiérarchie, dépendances via `GraphValidator`) — B4, priorité de la phase ; la lecture est livrée en phase 1 (C7).
 - CIMD en plus de DCR.
 - Modification d'une occurrence d'un événement récurrent.
 - Liens croisés (`/links`).
@@ -188,9 +189,10 @@ Chaque phase = une version mineure cmem2 avec entrée au `CHANGELOG.md`, doc `do
 
 ## Choix à trancher
 
-- [ ] **C1 — Connexion sur la page OAuth :** OTP par courriel seulement (suggéré), ou aussi le mot de passe.
-- [ ] **C2 — Écriture dès la première connexion :** lecture et écriture d'un coup, ou `*.write` dans une seconde autorisation après la phase 3.
-- [ ] **C3 — Calendriers visibles :** tous (possédés + partagés), possédés seulement (comme l'assistant aujourd'hui), ou liste cochée au consentement.
-- [ ] **C4 — Adresse du serveur :** `/mcp` sur l'hôte de l'API (suggéré) ou sous-domaine dédié.
-- [ ] **C5 — SDK :** JSON-RPC écrit à la main (suggéré) ou paquet `mcp/sdk`.
-- [ ] **C6 — Rendu des pages authorize/consentement :** HTML servi par cmem2 (autonome, suggéré) ou redirection vers une page `cmem_web` (directive, cohérence visuelle).
+- [x] **C1 — Connexion sur la page OAuth :** **OTP par courriel seulement** (décidé 2026-12-12).
+- [x] **C2 — Écriture dès la première connexion :** **non** — la phase 2 n'offre que les scopes de lecture ; `*.write` est demandé par une seconde autorisation après la phase 3 (décidé 2026-12-12).
+- [x] **C3 — Calendriers visibles :** **possédés + partagés**, pour les événements comme pour les tâches de calendrier ; écriture dans un calendrier partagé seulement avec permission d'écriture du partage. Le consentement mentionne que des données partagées par d'autres seront envoyées à Claude (décidé 2026-12-12).
+- [x] **C4 — Adresse du serveur :** **`/mcp` sur l'hôte de l'API** (décidé 2026-12-12).
+- [x] **C5 — SDK :** **JSON-RPC écrit à la main**, sans dépendance (décidé 2026-12-12).
+- [x] **C6 — Rendu des pages authorize/consentement :** **HTML servi par cmem2**, autonome dans `src/mcp/` (décidé 2026-12-12).
+- [x] **C7 — Tâches de projet :** **lecture dès la phase 1** (`list_projects`, filtre `project` de `list_tasks`) ; écriture en phase 4 (décidé 2026-12-12).
