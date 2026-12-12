@@ -197,9 +197,9 @@
     }
   },
   "db_tables": {
-    "pomo_support_requests": "Ph1B — docs/v-2-32-0/20261210_pomo_sync_support.sql ; plus écrite depuis #743 (lignes reprises dans support_requests), supprimée avec l'alias",
+    "pomo_support_requests": "Ph1B — docs/versions-old/v-2-32-0/20261210_pomo_sync_support.sql ; plus écrite depuis #743 (lignes reprises dans support_requests), supprimée avec l'alias",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
-    "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id / cmem_calendar_id sans FK (docs/20261211_pomo_tasks_cmem_links.sql, docs/20261212_pomo_tasks_cmem_calendar.sql)",
+    "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id / cmem_calendar_id sans FK (docs/v-2-33-0/20261211_pomo_tasks_cmem_links.sql, docs/v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql)",
     "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"
   }
 }

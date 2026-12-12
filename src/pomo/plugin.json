@@ -22,8 +22,10 @@
     },
     "database": {
         "migrations": [
-            "../../../v-2-32-0/20261210_pomo_sync_support.sql",
-            "../../../20261211_drop_pomo_engagements.sql"
+            "../../../versions-old/v-2-32-0/20261210_pomo_sync_support.sql",
+            "../../../v-2-33-0/20261211_drop_pomo_engagements.sql",
+            "../../../v-2-33-0/20261211_pomo_tasks_cmem_links.sql",
+            "../../../v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql"
         ],
         "migrations_path": "docs/docs-api/pomo/migrations/"
     }

@@ -231,5 +231,7 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 | Fichier | Description |
 | - | - |
 | [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) — historique, retirée |
-| `docs/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
-| `docs/20261211_drop_pomo_engagements.sql` | `DROP TABLE pomo_engagements` (3.0.0) |
+| `docs/versions-old/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
+| `docs/v-2-33-0/20261211_drop_pomo_engagements.sql` | `DROP TABLE pomo_engagements` (3.0.0) |
+| `docs/v-2-33-0/20261211_pomo_tasks_cmem_links.sql` | `pomo_tasks.cmem_project_id`, `cmem_task_id` |
+| `docs/v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql` | `pomo_tasks.cmem_calendar_id` |
