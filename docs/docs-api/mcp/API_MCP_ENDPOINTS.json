@@ -1,7 +1,7 @@
 {
   "api": {
     "name": "MCP API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Serveur MCP (Model Context Protocol) pour Claude — transport HTTP streamable sans état, JSON-RPC 2.0, connexion OAuth 2.1 (DCR, PKCE S256, rafraîchissement rotatif). Outils en lecture sur l'agenda (calendriers possédés + partagés, récurrences développées), les tâches de calendrier et les tâches de projet. Outils en écriture (événements, tâches de calendrier) si l'usager coche la case « Modifications » au consentement, journalisés dans mcp_audit.",
     "generated": "2026-12-12",
     "base_url": "/mcp",
@@ -20,7 +20,7 @@
       "Versions du protocole : 2025-11-25, 2025-06-18, 2025-03-26. En-tête MCP-Protocol-Version inconnu → 400.",
       "Dates des outils : heure locale de l'usager (users.timezone), YYYY-MM-DDTHH:MM ou YYYY-MM-DD ; fuseau rappelé dans chaque réponse.",
       "Tâches chiffrées de bout en bout (enc_alg) : jamais renvoyées en clair, jamais cherchées.",
-      "Scopes : calendar.read (list_calendars, list_events, get_event, search_events, get_freebusy), tasks.read (list_tasks, list_projects), calendar.write (create_event, update_event, delete_event), tasks.write (create_task, update_task, delete_task), offline_access. Sans scope demandé : lecture + offline_access. Scopes d'écriture accordés seulement si la case « Modifications » est cochée (grant_write=1). tools/list ne montre que les outils permis ; tools/call hors scope → -32602. JWT de dev : lecture seule.",
+      "Scopes : calendar.read (list_calendars, list_events, get_event, search_events, get_freebusy), tasks.read (list_tasks, list_projects), l'un ou l'autre (list_links), calendar.write (create_event, update_event, delete_event), tasks.write (create_task, update_task, delete_task), offline_access. Sans scope demandé : lecture + offline_access. Scopes d'écriture accordés seulement si la case « Modifications » est cochée (grant_write=1). tools/list ne montre que les outils permis ; tools/call hors scope → -32602. JWT de dev : lecture seule.",
       "Jetons opaques, empreinte SHA-256 seule stockée. Accès 1 h, rafraîchissement 30 jours rotatif (réutilisation d'un ancien jeton → famille révoquée). Code d'autorisation 10 min, usage unique.",
       "URL de retour admises : MCP_OAUTH_REDIRECT_URIS (défaut https://claude.ai/api/mcp/auth_callback, https://claude.com/api/mcp/auth_callback) + loopback http://localhost | http://127.0.0.1, tout port et tout chemin.",
       "Écriture : calendrier possédé ou partagé en write (jamais un calendrier caché de projet) ; tâches de projet et tâches chiffrées refusées (isError) ; suppressions douces (corbeille 30 jours) ; chaque appel d'écriture → une ligne mcp_audit (user_id, client_id, tool, target_ids, DONE|FAILED), sans contenu."
@@ -177,6 +177,15 @@
           "returns": "projects[] : id, name, open_tasks"
         },
         {
+          "name": "list_links",
+          "scope": "calendar.read ou tasks.read",
+          "arguments": {
+            "type": "requis : event | task | project",
+            "id": "requis"
+          },
+          "returns": "source {type, id, title}, links[] : link_id, type (event|task|project), id, title, direction, project_id (tâche), encrypted (tâche chiffrée, titre null) ; count, hidden_count (liens vers contacts, fichiers, journaux non montrés), note"
+        },
+        {
           "name": "create_event",
           "scope": "calendar.write",
           "arguments": {
@@ -205,18 +214,20 @@
             "description": "optionnel (\"\" = effacer)",
             "location": "optionnel (\"\" = effacer)",
             "recurrence_rule": "optionnel (\"\" = effacer)",
-            "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel"
+            "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel",
+            "occurrence_date": "optionnel : YYYY-MM-DD (occurrence_date de list_events) — ne modifie que cette occurrence (title, start, end, description, location ; recurrence_rule et notifications refusés)"
           },
-          "returns": "event mis à jour (toute la série)"
+          "returns": "event mis à jour (toute la série) ; avec occurrence_date : event_id, calendar_id, occurrence {occurrence_date, title, start, end, all_day, location, description}"
         },
         {
           "name": "delete_event",
           "scope": "calendar.write",
           "arguments": {
             "calendar_id": "requis",
-            "event_id": "requis"
+            "event_id": "requis",
+            "occurrence_date": "optionnel : YYYY-MM-DD (occurrence_date de list_events) — annule seulement cette occurrence"
           },
-          "returns": "deleted, event_id, calendar_id (suppression douce, toute la série)"
+          "returns": "deleted, event_id, calendar_id (suppression douce, toute la série) ; avec occurrence_date : occurrence annulée, série conservée (occurrence_date, note)"
         },
         {
           "name": "create_task",
@@ -313,6 +324,7 @@
         "token_endpoint": "…/oauth/token",
         "registration_endpoint": "…/oauth/register",
         "revocation_endpoint": "…/oauth/revoke",
+        "client_id_metadata_document_supported": true,
         "response_types_supported": [
           "code"
         ],
@@ -344,7 +356,7 @@
     {
       "method": "POST",
       "path": "/oauth/register",
-      "description": "Enregistrement dynamique de client (RFC 7591), corps JSON.",
+      "description": "Enregistrement dynamique de client (RFC 7591), corps JSON. Facultatif pour un client CIMD : son client_id est l'URL https de son document de métadonnées (client_id identique à l'URL, redirect_uris de la liste fermée, token_endpoint_auth_method none), lu par /oauth/authorize ; /oauth/token et /oauth/revoke acceptent cette URL comme client_id (MCP_CIMD_ENABLED, défaut true).",
       "request_example": {
         "client_name": "Claude",
         "redirect_uris": [

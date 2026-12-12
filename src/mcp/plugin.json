@@ -18,7 +18,8 @@
             "/oauth/register",
             "/oauth/authorize",
             "/oauth/token",
-            "/oauth/revoke"
+            "/oauth/revoke",
+            "/oauth/dev-client-metadata"
         ],
         "auth_routes": [
             "/mcp",

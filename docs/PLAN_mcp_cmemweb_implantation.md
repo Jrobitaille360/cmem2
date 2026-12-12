@@ -128,4 +128,25 @@ Suivi de réalisation de [PLAN_mcp_cmemweb.md](PLAN_mcp_cmemweb.md). Heures en h
 ### 4.4 Reste à faire
 
 - [x] Déploiement dev et suite complète (4577/4577, 2026-12-12 13:55).
-- [ ] #735 CIMD, #736 occurrence d'un événement récurrent, #737 liens croisés.
+- [x] Essais Claude Duet sur dev, lecture puis écriture (#726, #732), 2026-12-12 15:20.
+- [x] Statut déduit de `percent_complete` dans `update_task` (retour de l'essai Duet), commit `ceaa2d7`.
+- [x] #735 CIMD (voir 4.5).
+- [x] #736 occurrence d'un événement récurrent (voir 4.6), #737 liens croisés (voir 4.7).
+
+### 4.5 CIMD en plus de DCR (#735)
+
+- **Début :** 2026-12-12 17:05
+- **Fin :** 2026-12-12 17:28
+- **Résultat :** critères : `client_id_metadata_document_supported` annoncé (`MCP_CIMD_ENABLED`, défaut `true`) ; URL https avec chemin, sans fragment, identifiants ni segments `.`/`..` ; IP publiques seulement, requête épinglée, sans redirection, 5 s, 5 Ko ; document : `client_id` identique à l'URL, `redirect_uris` de la liste fermée, client public seulement ; identifiant interne `cmd_` + SHA-256 (`varchar(64)`, aucune migration) ; `/oauth/token` et `/oauth/revoke` acceptent l'URL. Classe `Mcp\Services\ClientMetadataDocument`, document de test `GET /oauth/dev-client-metadata` hors production. Tests `private/tests/test_mcp_cimd.php` : en échec d'abord (classe absente), puis 22/22 en local (validation) et 40/40 sur dev (bout en bout) après correction de deux erreurs du test lui-même.
+
+### 4.6 Une occurrence d'un événement récurrent (#736)
+
+- **Début :** 2026-12-12 17:28
+- **Fin :** 2026-12-12 17:40
+- **Résultat :** critères : `update_event` / `delete_event` acceptent `occurrence_date` (date d'origine de `list_events`, RECURRENCE-ID conservé) ; seule l'occurrence est modifiée (titre, horaire, description, lieu) ou annulée ; horaire saisi en heure de l'usager, rangé dans le fuseau de l'événement, durée conservée ; refus : événement non récurrent, date hors série, format, `recurrence_rule` / `notifications` ; `occurrence_date` dans `mcp_audit`. Réutilise `EventOccurrence::resolveOrMaterializeByDate`, `modify`, `cancel`. Section 8 de `test_mcp_write.php` (20 vérifications) : 9 échecs d'abord (série entière modifiée), puis 99/101 — les deux derniers révélaient un bogue préexistant de `RecurrenceService::expandInRangeTzAware` : `COUNT` compté depuis le début de la plage demandée (`countConstraintFailures = false`), une série finie réapparaissait après sa fin dans `/expand`, les disponibilités et les outils MCP. Test HTTP ajouté (`test_ics_occurrences_expand.php` section 9, rouge d'abord) puis correction : occurrences hors plage comptées quand la règle porte `COUNT`. `test_mcp_write` 101/101, suites de récurrence ICS vertes.
+
+### 4.7 Liens croisés (#737)
+
+- **Début :** 2026-12-12 17:37
+- **Fin :** 2026-12-12 17:45
+- **Résultat :** critères : outil en lecture `list_links` (`type` event/task/project, `id`), visible avec `calendar.read` ou `tasks.read` ; liens `cmemweb` entrants et sortants de l'élément de l'usager ; types montrés limités à ceux du consentement (événements, tâches, projets) et filtrés par scope ; autres types comptés (`hidden_count`) ; tâches chiffrées masquées ; élément d'un autre usager → refus. `McpTools` reçoit les scopes du jeton, `TOOL_SCOPES` accepte une liste. Section 11 de `test_mcp.php` (14 vérifications) : 14 échecs d'abord (outil absent), puis 92/92 ; nombres d'outils ajustés dans `test_mcp_write` et `test_mcp_oauth`.

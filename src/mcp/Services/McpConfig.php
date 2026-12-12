@@ -11,6 +11,7 @@ namespace Mcp\Services;
  *   MCP_RATE_LIMIT_PER_MINUTE   requêtes /mcp par usager et par minute (défaut 120)
  *   MCP_ALLOWED_ORIGINS         origines navigateur admises en plus de ALLOWED_ORIGINS
  *                               (défaut https://claude.ai,https://claude.com)
+ *   MCP_CIMD_ENABLED            false pour refuser les client_id en URL (CIMD, défaut true)
  */
 final class McpConfig
 {
@@ -113,7 +114,19 @@ final class McpConfig
         return array_values(array_filter(array_map('trim', explode(',', $raw))));
     }
 
-    /** Enregistrements DCR par IP et par heure. */
+    /** CIMD (client_id = URL d'un document de métadonnées, #735) ; actif par défaut. */
+    public static function cimdEnabled(): bool
+    {
+        return filter_var($_ENV['MCP_CIMD_ENABLED'] ?? getenv('MCP_CIMD_ENABLED') ?: 'true', FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** Document CIMD de test (GET /oauth/dev-client-metadata) : jamais en production. */
+    public static function cimdTestDocumentAllowed(): bool
+    {
+        return !self::isProduction();
+    }
+
+    /** Enregistrements DCR par IP et par heure (aussi : documents CIMD lus par IP et par heure). */
     public static function registerPerHour(): int
     {
         $v = (int) ($_ENV['MCP_OAUTH_REGISTER_PER_HOUR'] ?? 100);

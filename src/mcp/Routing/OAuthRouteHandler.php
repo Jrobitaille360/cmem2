@@ -16,6 +16,7 @@ use Mcp\Services\McpConfig;
  *   GET|POST  /oauth/authorize                              (page OTP + consentement)
  *   POST      /oauth/token                                  (code, refresh rotatif)
  *   POST      /oauth/revoke                                 (RFC 7009)
+ *   GET       /oauth/dev-client-metadata                    (document CIMD de test, hors production)
  *   GET       /oauth/clients                                (JWT : applications connectées)
  *   DELETE    /oauth/clients/{client_id}                    (JWT : déconnexion)
  *
@@ -78,6 +79,7 @@ class OAuthRouteHandler extends BaseRouteHandler
             $action === 'authorize' && $id === '' && $method === 'POST' => $c->authorizePost(),
             $action === 'token' && $id === '' && $method === 'POST'     => $c->token(),
             $action === 'revoke' && $id === '' && $method === 'POST'    => $c->revoke(),
+            $action === 'dev-client-metadata' && $id === '' && $method === 'GET' => $c->devClientMetadata(),
             default => Response::error('Endpoint non trouvé', null, 404),
         };
     }

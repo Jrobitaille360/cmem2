@@ -79,6 +79,7 @@ php private/tests/test_links_ged.php
 php private/tests/test_maintenance.php
 php private/tests/test_mcp.php
 php private/tests/test_mcp_oauth.php
+php private/tests/test_mcp_cimd.php
 php private/tests/test_mcp_write.php
 php private/tests/test_modules.php
 php private/tests/test_notification_settings.php
@@ -166,7 +167,7 @@ src/<module>/
 | `src/pomo/` | `Pomo\` | Pomodoro PWA backend — support form, sessions/tasks/settings sync |
 | `src/puzzle/` | `Puzzle\` | Collaborative puzzle with pick/drop mechanics |
 | `src/access/` | `Access\` | Approval-based access: account status, invitations, module grants, resource caps, AI budget, `/v2/access/status` |
-| `src/mcp/` | `Mcp\` | MCP server for Claude — `POST /mcp` (stateless JSON-RPC, read tools over calendars owned + shared, recurrence-expanded events, calendar and project tasks ; write tools for events and calendar tasks under `calendar.write` / `tasks.write`, audited in `mcp_audit`), `mcp` module grant, per-user rate limit ; OAuth 2.1 authorization server (`/.well-known/*`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/clients`), dev JWT outside production |
+| `src/mcp/` | `Mcp\` | MCP server for Claude — `POST /mcp` (stateless JSON-RPC, read tools over calendars owned + shared, recurrence-expanded events, calendar and project tasks, cross-entity links ; write tools for events (whole series or one occurrence), calendar and project tasks under `calendar.write` / `tasks.write`, audited in `mcp_audit`), `mcp` module grant, per-user rate limit ; OAuth 2.1 authorization server (`/.well-known/*`, `/oauth/register` + CIMD URL client_ids, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/clients`), dev JWT outside production |
 | `src/assistant/` | `Assistant\` | Claude chat assistant — `/assistant/*` (JSON/SSE chat, history, Loi 25 consent, task/reminder tools, PENDING delete confirmation), shared AI budget, per-user SMTP for reminder emails (`/assistant/smtp`) |
 | `src/traque/` | `Traque\` | Game plugin: combat, monsters, OSM biomes, achievements |
 | `src/webdevice/` | `WebDevice\` | Device registration (Android, web, Windows) — `/v2/devices/*`, device_token, pseudonym |

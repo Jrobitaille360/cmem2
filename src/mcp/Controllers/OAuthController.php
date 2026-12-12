@@ -11,6 +11,7 @@ use AuthGroups\Services\RateLimitService;
 use AuthGroups\Utils\Response;
 use Database;
 use Mcp\Models\OAuthStore;
+use Mcp\Services\ClientMetadataDocument;
 use Mcp\Services\McpConfig;
 use Mcp\Views\AuthorizePage;
 
@@ -67,7 +68,70 @@ class OAuthController
             'revocation_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
             'scopes_supported'                      => McpConfig::supportedScopes(),
             'authorization_response_iss_parameter_supported' => true,
-        ], ['Cache-Control: public, max-age=3600']);
+        ] + (McpConfig::cimdEnabled() ? ['client_id_metadata_document_supported' => true] : []), ['Cache-Control: public, max-age=3600']);
+    }
+
+    /**
+     * GET /oauth/dev-client-metadata[?v=mismatch|badredirect|secret|notjson] : document CIMD de
+     * test, servi hors production seulement (tests test_mcp_cimd.php). Son client_id = sa propre URL.
+     */
+    public function devClientMetadata(): void
+    {
+        if (!McpConfig::cimdTestDocumentAllowed()) {
+            Response::error('Endpoint non trouvé', null, 404);
+            return;
+        }
+        $v   = is_string($_GET['v'] ?? null) ? $_GET['v'] : '';
+        $url = McpConfig::issuer() . '/oauth/dev-client-metadata' . ($v !== '' ? '?v=' . rawurlencode($v) : '');
+        if ($v === 'notjson') {
+            http_response_code(200);
+            header('Content-Type: application/json');
+            echo 'pas du json';
+            return;
+        }
+        $doc = [
+            'client_id'                  => $v === 'mismatch' ? $url . '-autre' : $url,
+            'client_name'                => 'Client CIMD de test',
+            'redirect_uris'              => [$v === 'badredirect' ? 'https://evil.example/cb' : 'https://claude.ai/api/mcp/auth_callback'],
+            'token_endpoint_auth_method' => $v === 'secret' ? 'client_secret_post' : 'none',
+            'grant_types'                => ['authorization_code', 'refresh_token'],
+            'response_types'             => ['code'],
+        ];
+        $this->json(200, $doc, ['Cache-Control: no-store']);
+    }
+
+    /**
+     * client_id → client enregistré. URL https (CIMD) : avec $fetch, le document est lu et le
+     * client créé ou mis à jour ; sans, simple recherche de l'identifiant interne (jeton, révocation).
+     * @return array|string|null client, motif de refus CIMD, ou null si inconnu
+     */
+    private function resolveClient(string $clientId, bool $fetch): array|string|null
+    {
+        if ($clientId === '') {
+            return null;
+        }
+        if (!ClientMetadataDocument::isMetadataUrl($clientId)) {
+            return $this->store->findClient($clientId);
+        }
+        if (!McpConfig::cimdEnabled()) {
+            return null;
+        }
+        $internal = ClientMetadataDocument::internalId($clientId);
+        if (!$fetch) {
+            return $this->store->findClient($internal);
+        }
+        if (!$this->ipRateOk('oauth-cimd', McpConfig::registerPerHour(), 60)) {
+            return 'Trop de demandes depuis cette adresse.';
+        }
+        $doc = ClientMetadataDocument::fetch($clientId);
+        if (is_string($doc)) {
+            LogService::warning('OAuth : document CIMD refusé', ['client_id' => mb_substr($clientId, 0, 200), 'motif' => $doc]);
+            return $doc;
+        }
+        $host = (string) parse_url($clientId, PHP_URL_HOST);
+        $name = $doc['client_name'] !== null ? $doc['client_name'] . ' (' . $host . ')' : $host;
+        $this->store->upsertMetadataClient($internal, mb_substr($name, 0, 255), $doc['redirect_uris']);
+        return $this->store->findClient($internal);
     }
 
     // ------------------------------------------------------------------
@@ -222,7 +286,11 @@ class OAuthController
     private function validateAuthorizeRequest(array $p): ?array
     {
         $clientId = is_string($p['client_id'] ?? null) ? $p['client_id'] : '';
-        $client   = $clientId !== '' ? $this->store->findClient($clientId) : null;
+        $client   = $this->resolveClient($clientId, true);
+        if (is_string($client)) {
+            $this->html(400, AuthorizePage::error('Application refusée', $client));
+            return null;
+        }
         if (!$client) {
             $this->html(400, AuthorizePage::error('Application inconnue', "L'application qui demande l'accès n'est pas enregistrée."));
             return null;
@@ -547,7 +615,8 @@ class OAuthController
         $id     = $id ?? (is_string($p['client_id'] ?? null) ? $p['client_id'] : null);
         $secret = $secret ?? (is_string($p['client_secret'] ?? null) ? $p['client_secret'] : null);
 
-        $client = $id ? $this->store->findClient($id) : null;
+        $client = $id ? $this->resolveClient($id, false) : null;
+        $client = is_array($client) ? $client : null;
         $ok     = $client !== null;
         if ($ok && $client['client_secret_hash'] !== null) {
             $ok = $secret !== null && hash_equals($client['client_secret_hash'], OAuthStore::hash($secret));

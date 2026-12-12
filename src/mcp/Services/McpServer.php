@@ -101,7 +101,7 @@ class McpServer
             return self::error($id, self::INVALID_PARAMS, 'arguments doit être un objet');
         }
 
-        $out = (new McpTools($this->userId, $this->clientId))->execute($name, $args);
+        $out = (new McpTools($this->userId, $this->clientId, null, $this->scopes))->execute($name, $args);
         if (isset($out['error'])) {
             return self::result($id, [
                 'content' => [['type' => 'text', 'text' => $out['error']]],

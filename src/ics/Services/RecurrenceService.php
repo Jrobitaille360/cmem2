@@ -356,7 +356,11 @@ class RecurrenceService
             // BetweenConstraint::stopsTransformer() une fois $end dépassé. Indispensable
             // pour les règles sans fin projetées loin dans le futur (ex. plage en 2100) —
             // remplace l'ancienne limite de matérialisation 2099.
-            $recurrences = $transformer->transform($rule, $constraint, false);
+            // Exception : avec COUNT, la limite porte sur toute la série — les occurrences
+            // d'avant la plage doivent être comptées, sinon COUNT s'applique à partir de $start
+            // et la série déborde au-delà de sa fin (série finie : virtualLimit sans objet).
+            $countFailures = (bool) preg_match('/(^|;)COUNT=/i', (string) $event['recurrence_rule']);
+            $recurrences = $transformer->transform($rule, $constraint, $countFailures);
 
             foreach ($recurrences as $recurrence) {
                 $occurrenceStart = $recurrence->getStart();

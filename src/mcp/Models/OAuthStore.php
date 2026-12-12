@@ -46,6 +46,16 @@ class OAuthStore
         return ['client_id' => $clientId, 'client_secret' => $secret];
     }
 
+    /** Client CIMD : crée ou met à jour (nom, URL de retour) sous son identifiant interne. */
+    public function upsertMetadataClient(string $internalId, ?string $name, array $redirectUris): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO oauth_clients (client_id, client_secret_hash, client_name, redirect_uris, token_endpoint_auth_method)
+             VALUES (?, NULL, ?, ?, 'none')
+             ON DUPLICATE KEY UPDATE client_name = VALUES(client_name), redirect_uris = VALUES(redirect_uris)"
+        )->execute([$internalId, $name, json_encode(array_values($redirectUris))]);
+    }
+
     public function findClient(string $clientId): ?array
     {
         $st = $this->pdo->prepare('SELECT * FROM oauth_clients WHERE client_id = ?');

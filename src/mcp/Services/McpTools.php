@@ -4,6 +4,7 @@ namespace Mcp\Services;
 
 use Access\Services\EntitlementService;
 use Assistant\Services\AssistantTools;
+use AuthGroups\Models\Link;
 use AuthGroups\Services\LogService;
 use AuthGroups\Services\ReminderList;
 use Database;
@@ -37,7 +38,7 @@ class McpTools
     public const MAX_RANGE_DAYS  = 62;
     public const DESCRIPTION_MAX = 2000;
 
-    /** Scope requis par outil (un jeton sans ce scope ne voit pas l'outil). */
+    /** Scope requis par outil (un jeton sans ce scope ne voit pas l'outil) ; liste = l'un ou l'autre suffit. */
     public const TOOL_SCOPES = [
         'list_calendars' => 'calendar.read',
         'list_events'    => 'calendar.read',
@@ -46,6 +47,7 @@ class McpTools
         'get_freebusy'   => 'calendar.read',
         'list_tasks'     => 'tasks.read',
         'list_projects'  => 'tasks.read',
+        'list_links'     => ['calendar.read', 'tasks.read'],
         'create_event'   => 'calendar.write',
         'update_event'   => 'calendar.write',
         'delete_event'   => 'calendar.write',
@@ -65,7 +67,8 @@ class McpTools
     private ?array $calendars = null;
 
     /** @param string|null $clientId client OAuth (journal mcp_audit) ; null = JWT de dev */
-    public function __construct(private readonly int $userId, private readonly ?string $clientId = null, ?PDO $pdo = null)
+    /** @param string[]|null $scopes scopes du jeton (null = lecture complète) : filtrent les types de list_links */
+    public function __construct(private readonly int $userId, private readonly ?string $clientId = null, ?PDO $pdo = null, private readonly ?array $scopes = null)
     {
         $this->pdo = $pdo ?? Database::getInstance()->getConnection();
         $this->tz  = AssistantTools::userTimezone($this->pdo, $userId);
@@ -82,7 +85,7 @@ class McpTools
         if ($scopes === null) {
             return $all;
         }
-        return array_values(array_filter($all, fn($d) => in_array(self::TOOL_SCOPES[$d['name']] ?? '', $scopes, true)));
+        return array_values(array_filter($all, fn($d) => array_intersect((array) (self::TOOL_SCOPES[$d['name']] ?? []), $scopes) !== []));
     }
 
     private static function allDefinitions(): array
@@ -92,6 +95,7 @@ class McpTools
         $empty     = ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false];
         $write     = fn(string $title, bool $destructive, bool $idempotent) => ['title' => $title, 'readOnlyHint' => false, 'destructiveHint' => $destructive, 'idempotentHint' => $idempotent, 'openWorldHint' => false];
         // Rappels : même format que l'API (ReminderList) et que l'assistant.
+        $occurrenceDate = ['type' => 'string', 'description' => "Date d'origine (YYYY-MM-DD) d'une occurrence d'un événement récurrent, telle que donnée par list_events (occurrence_date)."];
         $reminders = [
             'type'        => 'array',
             'description' => "Rappels. [] = aucun rappel. Canal EMAIL (courriel) ou DISPLAY (notification push) ; minutes_before = délai avant le début ou l'échéance.",
@@ -199,6 +203,22 @@ class McpTools
                 'inputSchema' => $empty,
                 'annotations' => $read('Lister les projets'),
             ],
+            [
+                'name'        => 'list_links',
+                'description' => "Liens croisés créés dans Cmemweb autour d'un événement, d'une tâche (de calendrier ou de projet) ou d'un projet, "
+                    . "dans les deux sens. Montre les événements, tâches et projets liés (titre, identifiant) ; les liens vers des contacts, "
+                    . "fichiers ou journaux sont seulement comptés (hidden_count). Événements et projets de l'usager seulement.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'type' => ['type' => 'string', 'enum' => ['event', 'task', 'project'], 'description' => "Type de l'élément de départ."],
+                        'id'   => ['type' => 'integer', 'description' => "Identifiant (event_id, id de tâche ou de projet)."],
+                    ],
+                    'required'             => ['type', 'id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $read('Lister les liens croisés'),
+            ],
             // ---------------- Écriture (phase 3) : calendar.write / tasks.write
             [
                 'name'        => 'create_event',
@@ -226,8 +246,9 @@ class McpTools
             ],
             [
                 'name'        => 'update_event',
-                'description' => "Modifie un événement (toute la série s'il est récurrent). Les champs absents restent inchangés ; "
-                    . "chaîne vide = effacer (description, location, recurrence_rule). Si seul start change, la durée est conservée.",
+                'description' => "Modifie un événement (toute la série s'il est récurrent, sauf avec occurrence_date). Les champs absents restent inchangés ; "
+                    . "chaîne vide = effacer (description, location, recurrence_rule). Si seul start change, la durée est conservée. "
+                    . "occurrence_date (valeur de list_events) : ne modifie que cette occurrence de la série (title, start, end, description, location).",
                 'inputSchema' => [
                     'type'                 => 'object',
                     'properties'           => [
@@ -240,6 +261,7 @@ class McpTools
                         'location'        => ['type' => 'string'],
                         'recurrence_rule' => ['type' => 'string'],
                         'notifications'   => $reminders,
+                        'occurrence_date' => $occurrenceDate,
                     ],
                     'required'             => ['calendar_id', 'event_id'],
                     'additionalProperties' => false,
@@ -249,12 +271,14 @@ class McpTools
             [
                 'name'        => 'delete_event',
                 'description' => "Supprime un événement (toute la série s'il est récurrent). Il va à la corbeille de Cmemweb "
-                    . "(restaurable 30 jours). Confirmer avec l'usager avant d'appeler.",
+                    . "(restaurable 30 jours). Avec occurrence_date (valeur de list_events) : annule seulement cette occurrence, la série reste. "
+                    . "Confirmer avec l'usager avant d'appeler.",
                 'inputSchema' => [
                     'type'                 => 'object',
                     'properties'           => [
-                        'calendar_id' => ['type' => 'integer'],
-                        'event_id'    => ['type' => 'integer'],
+                        'calendar_id'     => ['type' => 'integer'],
+                        'event_id'        => ['type' => 'integer'],
+                        'occurrence_date' => $occurrenceDate,
                     ],
                     'required'             => ['calendar_id', 'event_id'],
                     'additionalProperties' => false,
@@ -347,6 +371,7 @@ class McpTools
                 'get_freebusy'   => $this->getFreebusy($in),
                 'list_tasks'     => $this->listTasks($in),
                 'list_projects'  => $this->listProjects(),
+                'list_links'     => $this->listLinks($in),
                 'create_event'   => $this->createEvent($in),
                 'update_event'   => $this->updateEvent($in),
                 'delete_event'   => $this->deleteEvent($in),
@@ -362,7 +387,7 @@ class McpTools
             $out = ['error' => "Erreur interne pendant l'exécution de l'outil."];
         }
 
-        if (str_ends_with(self::TOOL_SCOPES[$name] ?? '', '.write')) {
+        if (is_string(self::TOOL_SCOPES[$name] ?? null) && str_ends_with(self::TOOL_SCOPES[$name], '.write')) {
             $this->audit($name, $in, $out);
         }
         return $out;
@@ -653,6 +678,113 @@ class McpTools
         return ['projects' => $list, 'count' => count($list)];
     }
 
+    // ------------------------------------------------------------------
+    // Liens croisés (phase 4, #737) — table links, app cmemweb, portée owner-strict
+    // ------------------------------------------------------------------
+
+    public const LINKS_APP = 'cmemweb';
+
+    /** Le jeton porte-t-il ce scope ? (null = jeton de lecture complète) */
+    private function hasScope(string $scope): bool
+    {
+        return $this->scopes === null || in_array($scope, $this->scopes, true);
+    }
+
+    private function listLinks(array $in): array
+    {
+        $type = (string) ($in['type'] ?? '');
+        $id   = filter_var($in['id'] ?? null, FILTER_VALIDATE_INT);
+        $need = ['event' => 'calendar.read', 'task' => 'tasks.read', 'project' => 'tasks.read'];
+        if (!isset($need[$type]) || $id === false) {
+            return ['error' => 'type : event, task ou project ; id : entier.'];
+        }
+        if (!$this->hasScope($need[$type])) {
+            return ['error' => "Accès non accordé pour ce type d'élément."];
+        }
+
+        $model = new Link();
+        // Une tâche est rangée sous « task » (calendrier) ou « project_task » selon project_id.
+        $types  = $type === 'task' ? ['task', 'project_task'] : [$type];
+        $source = null;
+        $srcKey = null;
+        foreach ($types as $t) {
+            $source = $model->resolveEntity($this->userId, $t, (int) $id);
+            if ($source) {
+                $srcKey = $t;
+                break;
+            }
+        }
+        if (!$source) {
+            return ['error' => 'Élément introuvable.'];
+        }
+
+        $shown = [
+            'event'        => $this->hasScope('calendar.read'),
+            'task'         => $this->hasScope('tasks.read'),
+            'project_task' => $this->hasScope('tasks.read'),
+            'project'      => $this->hasScope('tasks.read'),
+        ];
+        $links  = [];
+        $hidden = 0;
+        $taskIds = [];
+        foreach ($model->getForEntity(self::LINKS_APP, $this->userId, $srcKey, (int) $id) as $l) {
+            if (empty($shown[$l['other_type']])) {
+                $hidden++;
+                continue;
+            }
+            if ($l['other_title'] === null) {
+                continue; // cible supprimée ou d'un autre usager : rien à montrer
+            }
+            $isTask  = in_array($l['other_type'], ['task', 'project_task'], true);
+            $links[] = [
+                'link_id'   => $l['id'],
+                'type'      => $isTask ? 'task' : $l['other_type'],
+                'id'        => $l['other_id'],
+                'title'     => $l['other_title'],
+                'direction' => $l['direction'],
+            ];
+            if ($isTask) {
+                $taskIds[] = $l['other_id'];
+            }
+        }
+
+        // Tâches : project_id, et titre masqué si chiffré (le titre stocké est alors opaque).
+        $taskMeta = [];
+        if ($taskIds) {
+            $st = $this->pdo->query('SELECT id, project_id, enc_alg FROM calendar_todos WHERE id IN (' . implode(',', array_map('intval', $taskIds)) . ')');
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $taskMeta[(int) $r['id']] = $r;
+            }
+        }
+        foreach ($links as &$l) {
+            if ($l['type'] !== 'task') {
+                continue;
+            }
+            $meta = $taskMeta[$l['id']] ?? [];
+            $l['project_id'] = isset($meta['project_id']) ? (int) $meta['project_id'] : null;
+            if (!empty($meta['enc_alg'])) {
+                $l['title']     = null;
+                $l['encrypted'] = true;
+            }
+        }
+        unset($l);
+
+        $srcTitle = $source['title'];
+        if ($type === 'task' && $this->pdo->query('SELECT enc_alg FROM calendar_todos WHERE id = ' . (int) $id)->fetchColumn()) {
+            $srcTitle = null;
+        }
+        $out = [
+            'source'       => ['type' => $type, 'id' => (int) $id, 'title' => $srcTitle],
+            'links'        => $links,
+            'count'        => count($links),
+            'hidden_count' => $hidden,
+        ];
+        if ($hidden > 0) {
+            $out['note'] = "{$hidden} lien(s) vers des éléments hors de l'accès accordé (contacts, fichiers, journaux…) non affichés.";
+        }
+        return $out;
+    }
+
     private function listTasks(array $in): array
     {
         $project  = strtolower(trim((string) ($in['project'] ?? 'none')));
@@ -903,6 +1035,9 @@ class McpTools
             return $found;
         }
         $row   = $found['row'];
+        if (array_key_exists('occurrence_date', $in)) {
+            return $this->updateOccurrence($row, $in);
+        }
         $event = new CalendarEvent();
         $event->id = (int) $row['id'];
         $changed   = false;
@@ -991,6 +1126,9 @@ class McpTools
         if (isset($found['error'])) {
             return $found;
         }
+        if (array_key_exists('occurrence_date', $in)) {
+            return $this->cancelOccurrence($found['row'], $in);
+        }
         $id        = (int) $found['row']['id'];
         $event     = new CalendarEvent();
         $event->id = $id;
@@ -998,6 +1136,160 @@ class McpTools
         EventOccurrence::cancelAllForEvent($id);
         return ['deleted' => true, 'event_id' => $id, 'calendar_id' => (int) $found['row']['calendar_id'],
                 'note' => 'Événement placé dans la corbeille de Cmemweb (restaurable 30 jours).'];
+    }
+
+    // ------------------------------------------------------------------
+    // Écriture (phase 4, #736) — une occurrence d'un événement récurrent
+    // ------------------------------------------------------------------
+
+    /** Fuseau de rangement de l'événement (le sien, sinon celui du calendrier, sinon l'usager). */
+    private function eventTz(array $row): DateTimeZone
+    {
+        $name = $row['timezone'] ?: ($this->calendars()[(int) $row['calendar_id']]['timezone'] ?? $this->tz);
+        try {
+            return new DateTimeZone($name);
+        } catch (Throwable $e) {
+            return new DateTimeZone($this->tz);
+        }
+    }
+
+    /**
+     * Occurrence d'une série à sa date d'origine (RECURRENCE-ID, occurrence_date de list_events),
+     * matérialisée au besoin dans event_occurrences. → ['row' => …, 'date' => …] ou ['error' => …].
+     */
+    private function seriesOccurrence(array $row, array $in): array
+    {
+        $date = $in['occurrence_date'] ?? null;
+        $d    = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
+        if (!$d || $d->format('Y-m-d') !== $date) {
+            return ['error' => "occurrence_date : format YYYY-MM-DD attendu (valeur occurrence_date de list_events)."];
+        }
+        if (empty($row['recurrence_rule'])) {
+            return ['error' => "Cet événement n'est pas récurrent : omettre occurrence_date."];
+        }
+        $occ = EventOccurrence::resolveOrMaterializeByDate($row, $date);
+        if (!$occ) {
+            return ['error' => "Aucune occurrence de cette série le {$date}."];
+        }
+        if (!empty($occ['is_cancelled'])) {
+            return ['error' => "L'occurrence du {$date} est déjà annulée."];
+        }
+        return ['row' => $occ, 'date' => $date];
+    }
+
+    /** Occurrence telle que list_events la montre (exceptions appliquées, heure de l'usager). */
+    private function occurrenceOut(array $row, string $date): ?array
+    {
+        $from = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
+        $to   = (new DateTimeImmutable($date))->modify('+2 days')->format('Y-m-d');
+        foreach (EventOccurrence::getExpandedByEventId((int) $row['id'], (int) $row['calendar_id'], $from, $to) as $o) {
+            if (($o['occurrence_date'] ?? null) !== $date) {
+                continue;
+            }
+            $allDay = !empty($row['all_day']);
+            $tz     = $this->eventTz($row)->getName();
+            return [
+                'occurrence_date' => $date,
+                'title'           => $o['title'],
+                'start'           => $this->toUser($o['start_datetime'], $tz, $allDay),
+                'end'             => $this->toUser($o['end_datetime'], $tz, $allDay),
+                'all_day'         => $allDay,
+                'location'        => $o['location'] ?? null,
+                'description'     => self::truncate($o['description'] ?? null),
+            ];
+        }
+        return null;
+    }
+
+    private function updateOccurrence(array $row, array $in): array
+    {
+        foreach (['recurrence_rule', 'notifications'] as $k) {
+            if (array_key_exists($k, $in)) {
+                return ['error' => "{$k} : s'applique à toute la série ; omettre occurrence_date pour le modifier."];
+            }
+        }
+        $found = $this->seriesOccurrence($row, $in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $occ  = $found['row'];
+        $mods = [];
+
+        if (isset($in['title'])) {
+            $title = trim((string) $in['title']);
+            if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+                return ['error' => 'Titre invalide (' . self::TITLE_MAX . ' caractères au plus).'];
+            }
+            $mods['title'] = $title;
+        }
+        foreach (['description' => self::TEXT_MAX, 'location' => self::TITLE_MAX] as $key => $max) {
+            $t = self::textOrError($in, $key, $max);
+            if (isset($t['error'])) {
+                return $t;
+            }
+            if (isset($t['value'])) {
+                $mods[$key] = $t['value'];
+            }
+        }
+        if ((isset($in['start']) && $in['start'] !== '') || (isset($in['end']) && $in['end'] !== '')) {
+            $allDay = (bool) $row['all_day'];
+            $evTz   = $this->eventTz($row);
+            $cur    = EventOccurrence::applyModifications($occ);
+            $oldS   = $this->parseLocal($this->toUser($cur['start_datetime'], $evTz->getName(), $allDay))[0];
+            $oldE   = $this->parseLocal($this->toUser($cur['end_datetime'], $evTz->getName(), $allDay))[0];
+            $start  = $oldS;
+            if (isset($in['start']) && $in['start'] !== '') {
+                $s = $this->parseLocal((string) $in['start']);
+                if ($s === null) {
+                    return ['error' => 'start invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+                }
+                if ($s[1] !== $allDay) {
+                    return ['error' => $allDay ? 'Événement sur la journée entière : start au format YYYY-MM-DD.' : 'start au format YYYY-MM-DDTHH:MM attendu.'];
+                }
+                $start = $s[0];
+            }
+            $times = $this->eventTimes($start, $allDay, $in, $start->add($oldS->diff($oldE)));
+            if (isset($times['error'])) {
+                return $times;
+            }
+            if ($allDay) {
+                $mods['start_datetime'] = $times['start'];
+                $mods['end_datetime']   = $times['end'];
+            } else {
+                $userTz = new DateTimeZone($this->tz);
+                $mods['start_datetime'] = (new DateTimeImmutable($times['start'], $userTz))->setTimezone($evTz)->format('Y-m-d H:i:s');
+                $mods['end_datetime']   = (new DateTimeImmutable($times['end'], $userTz))->setTimezone($evTz)->format('Y-m-d H:i:s');
+            }
+        }
+        if ($mods === []) {
+            return ['error' => 'Aucun champ à modifier.'];
+        }
+
+        $model          = new EventOccurrence();
+        $model->id      = (int) $occ['id'];
+        $model->eventId = (int) $row['id'];
+        if (!$model->modify($mods)) {
+            return ['error' => "Échec de la modification de l'occurrence."];
+        }
+        return ['event_id' => (int) $row['id'], 'calendar_id' => (int) $row['calendar_id'],
+                'occurrence' => $this->occurrenceOut($row, $found['date'])];
+    }
+
+    private function cancelOccurrence(array $row, array $in): array
+    {
+        $found = $this->seriesOccurrence($row, $in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $model          = new EventOccurrence();
+        $model->id      = (int) $found['row']['id'];
+        $model->eventId = (int) $row['id'];
+        if (!$model->cancel()) {
+            return ['error' => "Échec de l'annulation de l'occurrence."];
+        }
+        return ['deleted' => true, 'event_id' => (int) $row['id'], 'calendar_id' => (int) $row['calendar_id'],
+                'occurrence_date' => $found['date'],
+                'note' => 'Seule cette occurrence est annulée ; le reste de la série est conservé.'];
     }
 
     // ------------------------------------------------------------------
@@ -1427,6 +1719,10 @@ class McpTools
             if ($v !== false) {
                 $targets[$k] = [$v];
             }
+        }
+        $occDate = $out['occurrence_date'] ?? $out['occurrence']['occurrence_date'] ?? $in['occurrence_date'] ?? null;
+        if ($isEvent && is_string($occDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $occDate)) {
+            $targets['occurrence_date'] = [$occDate];
         }
         try {
             $this->pdo->prepare('INSERT INTO mcp_audit (user_id, client_id, tool, target_ids, status) VALUES (?, ?, ?, ?, ?)')
