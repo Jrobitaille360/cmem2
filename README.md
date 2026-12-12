@@ -1,6 +1,6 @@
 ﻿# cmem2 API
 
-![Version](https://img.shields.io/badge/version-2.33.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.34.0-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-purple.svg)
 ![Status](https://img.shields.io/badge/status-production%20ready-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-orange.svg)
@@ -71,7 +71,7 @@ composer install
 Créer la base de données :
 
 ```bash
-mysql -u root -p < docs/v-2-33-0/build_DB-v-2.33.0.sql
+mysql -u root -p < docs/v-2-34-0/build_DB-v-2.34.0.sql
 ```
 
 Configurer l'environnement :
@@ -317,6 +317,7 @@ Authorization: Bearer eyJhbGci...
 | GET/POST/PUT/DELETE | `/events/*` | CRUD événements | JWT |
 | GET/POST/PUT/DELETE | `/attendees/*` | Participants (Ph3) | JWT |
 | GET/POST/PUT/DELETE | `/calendars/{id}/tags[/{tagId}]` | Étiquettes partagées par calendrier, cascade sur `categories[]` | JWT |
+| PUT/PATCH | `/calendars/{id}/preferences` | Préférence propre à l'usager : `{ "hidden": bool }` (renvoyée par `GET /calendars`) | JWT |
 | POST | `/calendars/import` | Import ICS (upsert par UID) | JWT |
 | * | `/caldav/*` | Protocole CalDAV complet | JWT |
 
@@ -409,6 +410,19 @@ Voir [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) pour l
 
 Voir [docs/docs-api/items/GUIDE.md](docs/docs-api/items/GUIDE.md) pour la référence complète.
 
+### MCP (Claude)
+
+| Méthode | Endpoint | Description | Auth |
+| --- | --- | --- | --- |
+| POST | `/mcp` | Serveur MCP JSON-RPC 2.0 sans état (`initialize`, `tools/list`, `tools/call`) : lecture des calendriers, événements, tâches et projets ; écriture des événements et tâches de calendrier (scopes `*.write`) | Jeton OAuth |
+| GET | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | Métadonnées OAuth (RFC 9728, RFC 8414) | Non |
+| POST | `/oauth/register` | Enregistrement dynamique du client (RFC 7591) | Non |
+| GET/POST | `/oauth/authorize` | Page de connexion (code OTP) et de consentement | Non |
+| POST | `/oauth/token`, `/oauth/revoke` | Jetons (PKCE S256, rafraîchissement rotatif) et révocation | Client OAuth |
+| GET/DELETE | `/oauth/clients[/{client_id}]` | Applications connectées de l'usager / déconnexion | JWT |
+
+Voir [docs/docs-api/mcp/GUIDE.md](docs/docs-api/mcp/GUIDE.md) pour la référence complète.
+
 ### Booking
 
 | Méthode | Endpoint | Description | Auth |
@@ -453,7 +467,7 @@ Voir [docs/docs-api/booking/GUIDE.md](docs/docs-api/booking/GUIDE.md) pour la r�
 | Carte ouverte | [docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) |
 | App words | [docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json](docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json) | [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) |
 
-Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-33-0/build_DB-v-2.33.0.sql](docs/v-2-33-0/build_DB-v-2.33.0.sql)
+Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-34-0/build_DB-v-2.34.0.sql](docs/v-2-34-0/build_DB-v-2.34.0.sql)
 
 ## Tests
 
@@ -519,6 +533,7 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] Carte ouverte — section Territoire, vagues régionales (Québec complet), travaux routiers et projets du PQI (directives carte_ouverte #635–#670) (v2.31.0)
 - [x] Pomodoro PWA — support et synchronisation « local d'abord » du plugin Pomo (directive pomodoro #690) ; temps restant du quiz calculé par le serveur (directive kestyon #676) (v2.32.0)
 - [x] Support commun à toutes les applications JdB (`POST /support`, directive pomodoro #743) ; liens cmemweb sur les tâches Pomo — projet, tâche, calendrier (directives #744, #749) ; retrait de la Ph1A Pomo (#701) (v2.33.0)
+- [x] Serveur MCP pour Claude — `POST /mcp`, OAuth 2.1, lecture des calendriers, événements, tâches et projets, écriture des événements et tâches de calendrier sur consentement ([plan](docs/PLAN_mcp_cmemweb.md) — suivi : task cmem #703) ; visibilité des calendriers par usager (directive pomodoro #755) (v2.34.0)
 - [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
@@ -528,4 +543,4 @@ MIT — voir [LICENSE](LICENSE). Dépendances tierces : [THIRD_PARTY_LICENSES.md
 
 ---
 
-**Version** : 2.33.0 · **Mis à jour** : 2026-12-12 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
+**Version** : 2.34.0 · **Mis à jour** : 2026-12-12 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
