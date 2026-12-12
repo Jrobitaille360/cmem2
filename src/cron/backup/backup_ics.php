@@ -32,6 +32,7 @@ $tables = [
     'calendars',
     'calendar_events',
     'calendar_shares',
+    'calendar_user_prefs',
     'calendar_todos',
     'calendar_journals',
     'event_occurrences',

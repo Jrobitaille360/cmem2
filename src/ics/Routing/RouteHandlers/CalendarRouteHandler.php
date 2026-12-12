@@ -55,6 +55,10 @@ class CalendarRouteHandler extends BaseRouteHandler
             ($request['controller'] === 'calendars' && $action && ctype_digit($action) && !isset($segments[2]) && $method === 'PUT') =>
                 $this->controller->updateCalendar((int)$action, $user['user_id']),
 
+            // PUT|PATCH /calendars/{id}/preferences - Préférence d'affichage par usager ({ hidden })
+            ($request['controller'] === 'calendars' && $action && ctype_digit($action) && isset($segments[2]) && $segments[2] === 'preferences' && !isset($segments[3]) && in_array($method, ['PUT', 'PATCH'], true)) =>
+                $this->controller->setCalendarPreferences((int)$action, $user['user_id']),
+
             // DELETE /calendars/{id} - Supprimer un calendrier (soft delete)
             ($request['controller'] === 'calendars' && $action && ctype_digit($action) && !isset($segments[2]) && $method === 'DELETE') =>
                 $this->controller->deleteCalendar((int)$action, $user['user_id']),
