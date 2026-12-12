@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Calendriers — visibilité par usager stockée côté serveur (directive pomodoro #755) : `GET /calendars` renvoie `hidden` (booléen, `false` par défaut) pour chaque calendrier, propre à l'usager courant ; un calendrier masqué reste listé, le client filtre. Nouvelle route `PUT|PATCH /calendars/{id}/preferences` `{ "hidden": bool }` → `200 { calendar_id, hidden }`, ouverte au propriétaire, aux partages `read`/`write` et aux calendriers publics, sans effet sur le calendrier ni sur les autres usagers ; `400` si `hidden` absent ou non booléen, `404` si inaccessible. Migration `docs/20261212_calendar_user_prefs.sql` (table `calendar_user_prefs`, clé (`calendar_id`, `user_id`), FK en cascade) ; table ajoutée à `backup_ics.php`. Docs `docs/docs-api/ics/` (GUIDE + JSON), index `docs/entrypoints.md`. Tests `test_calendar_hidden.php`.
+
 ---
 
 ## [2.33.0] — 2026-12-12
