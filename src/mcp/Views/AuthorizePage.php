@@ -14,6 +14,8 @@ final class AuthorizePage
     private const SCOPE_LABELS = [
         'calendar.read'  => 'Lire vos calendriers et événements (les vôtres et ceux partagés avec vous)',
         'tasks.read'     => 'Lire vos tâches et vos projets',
+        'calendar.write' => 'Créer, modifier et supprimer des événements (dans vos calendriers et ceux partagés avec vous en écriture)',
+        'tasks.write'    => 'Créer, modifier et supprimer des tâches (hors tâches de projet et tâches chiffrées)',
         'offline_access' => 'Garder l\'accès sans vous redemander de vous connecter (jusqu\'à ce que vous le retiriez)',
     ];
 
@@ -82,9 +84,24 @@ JS;
         $name   = self::e($client['client_name'] ?: 'Une application');
         $host   = self::e((string) parse_url($req['redirect_uri'], PHP_URL_HOST));
         $scopes = '';
+        $writes = '';
         foreach (explode(' ', $req['scope']) as $s) {
-            $scopes .= '<li>' . self::e(self::SCOPE_LABELS[$s] ?? $s) . '</li>';
+            $item = '<li>' . self::e(self::SCOPE_LABELS[$s] ?? $s) . '</li>';
+            if (in_array($s, \Mcp\Services\McpConfig::WRITE_SCOPES, true)) {
+                $writes .= $item;
+            } else {
+                $scopes .= $item;
+            }
         }
+        // Écriture demandée : case à cocher, décochée par défaut (C2) — sans elle, accès en lecture seule.
+        $writeBox = $writes === '' ? '' : <<<HTML
+    <fieldset class="write">
+      <legend>Modifications (facultatif)</legend>
+      <label><input type="checkbox" name="grant_write" value="1"> Permettre aussi à {$name} de :</label>
+      <ul>{$writes}</ul>
+      <p class="muted">Sans cette case, l'accès reste en lecture seule. Chaque modification est journalisée ; les suppressions vont à la corbeille (30 jours).</p>
+    </fieldset>
+HTML;
         $hidden = '';
         foreach ([
             'response_type'         => 'code',
@@ -133,6 +150,7 @@ JS;
   <form method="post" action="">
     {$hidden}
     <input type="hidden" id="session_token" name="session_token" value="">
+{$writeBox}
     <button type="submit" name="decision" value="allow">Autoriser</button>
     <button type="submit" name="decision" value="deny" class="secondary">Refuser</button>
   </form>
@@ -167,6 +185,9 @@ HTML;
   h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
   .muted { color: var(--muted); margin-top: 0; }
   label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+  fieldset.write { border: 1px solid var(--line); border-radius: 6px; margin: 1rem 0; }
+  fieldset.write label { display: flex; gap: .5rem; align-items: center; }
+  input[type=checkbox] { width: auto; }
   input { width: 100%; box-sizing: border-box; padding: .6rem .7rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
   button { margin: 1rem .5rem 0 0; padding: .6rem 1.1rem; font: inherit; font-weight: 600; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
   button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }

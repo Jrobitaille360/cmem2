@@ -204,6 +204,11 @@ class OAuthController
             $tm->setEnabled($userId, 'cmemweb', 'mcp', true);
         }
 
+        // Écriture (C2) : accordée seulement si la case a été cochée ; sinon les scopes write sont retirés.
+        if (($_POST['grant_write'] ?? '') !== '1') {
+            $req['scope'] = implode(' ', array_diff(explode(' ', $req['scope']), McpConfig::WRITE_SCOPES));
+        }
+
         $code = $this->store->createCode($req['client']['client_id'], $userId, $req['redirect_uri'], $req['code_challenge'], $req['scope'], $req['resource']);
         LogService::info('OAuth : consentement accordé', ['user_id' => $userId, 'client_id' => $req['client']['client_id'], 'scope' => $req['scope']]);
         $this->redirectWith($req, ['code' => $code]);
@@ -272,7 +277,7 @@ class OAuthController
     public static function normalizeScope(mixed $scope): ?string
     {
         if ($scope === null || $scope === '') {
-            return implode(' ', McpConfig::supportedScopes());
+            return implode(' ', McpConfig::defaultScopes());
         }
         if (!is_string($scope)) {
             return null;

@@ -17,7 +17,11 @@ class McpServer
     public const INVALID_PARAMS   = -32602;
 
     /** @param string[] $scopes scopes accordés (filtrent tools/list et tools/call) */
-    public function __construct(private readonly int $userId, private readonly array $scopes = McpConfig::READ_SCOPES)
+    public function __construct(
+        private readonly int $userId,
+        private readonly array $scopes = McpConfig::READ_SCOPES,
+        private readonly ?string $clientId = null
+    )
     {
     }
 
@@ -77,7 +81,10 @@ class McpServer
                 'title'   => 'Cmemweb',
                 'version' => defined('APP_VERSION') ? (string) APP_VERSION : '0',
             ],
-            'instructions'    => "Agenda, tâches et projets de l'usager dans Cmemweb (lecture seule). "
+            'instructions'    => "Agenda, tâches et projets de l'usager dans Cmemweb"
+                . (array_intersect($this->scopes, McpConfig::WRITE_SCOPES)
+                    ? '. Avant de modifier ou de supprimer, retrouver l\'élément avec un outil de lecture et confirmer avec l\'usager. '
+                    : ' (lecture seule). ')
                 . "Les dates sont en heure locale de l'usager (fuseau rappelé dans chaque réponse), "
                 . "au format YYYY-MM-DDTHH:MM ou YYYY-MM-DD. Les tâches chiffrées de bout en bout restent illisibles.",
         ];
@@ -94,7 +101,7 @@ class McpServer
             return self::error($id, self::INVALID_PARAMS, 'arguments doit être un objet');
         }
 
-        $out = (new McpTools($this->userId))->execute($name, $args);
+        $out = (new McpTools($this->userId, $this->clientId))->execute($name, $args);
         if (isset($out['error'])) {
             return self::result($id, [
                 'content' => [['type' => 'text', 'text' => $out['error']]],

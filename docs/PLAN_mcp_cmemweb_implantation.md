@@ -73,6 +73,33 @@ Suivi de réalisation de [PLAN_mcp_cmemweb.md](PLAN_mcp_cmemweb.md). Heures en h
 
 ### 2.4 Reste à faire pour clore la phase
 
-- [ ] Suite complète verte sur dev.
+- [x] Suite complète verte sur dev (4471/4471), commit `d5f7d46`.
 - [ ] Essai Claude Duet sur `https://dev-cmem2.journauxdebord.com/mcp` (manuel, #726) : « Qu'est-ce que j'ai demain ? ».
 - [ ] Prod (release) : migrations `20261212_module_mcp.sql` + `20261212_mcp_oauth.sql`, `MCP_ENABLED=true` dans `.env.prod`, vérification de connexion seulement (B12).
+
+## Phase 3 — Écriture (#727)
+
+### 3.1 Critères et tests
+
+- **Début :** 2026-12-12 10:15
+- **Fin :** 2026-12-12 10:22
+- **Résultat :** critères : scopes `calendar.write` / `tasks.write` publiés mais jamais accordés par défaut ; case « Modifications » décochée sur la page de consentement (`grant_write=1`, C2) ; 6 outils annotés (`destructiveHint` sur les suppressions) ; calendrier possédé ou partagé en `write` (C3), jamais un calendrier de projet ; tâches de projet (phase 4) et chiffrées refusées ; suppressions douces ; une ligne `mcp_audit` par appel d'écriture, sans contenu ; JWT de dev en lecture seule. `private/tests/test_mcp_write.php` (53 vérifications).
+- **Écart au protocole :** le test a été écrit avant le code mais pas exécuté en échec avant l'implantation.
+
+### 3.2 Code
+
+- **Début :** 2026-12-12 10:22
+- **Fin :** 2026-12-12 10:27
+- **Résultat :** `McpConfig::WRITE_SCOPES` et `defaultScopes()` ; `OAuthController::authorizePost` retire les scopes d'écriture sans `grant_write=1` ; `AuthorizePage` affiche la case ; `McpTools` : `create_event`, `update_event`, `delete_event`, `create_task`, `update_task`, `delete_task`, journal `audit()` ; `client_id` transmis par `McpRouteHandler` → `McpServer` → `McpTools`. `list_tasks` renvoie `notifications` et lit `is_all_day` (colonne écrite par l'API) en plus de `all_day`.
+
+### 3.3 Boucle de tests
+
+- **Début :** 2026-12-12 10:27
+- **Fin :** 2026-12-12 10:30
+- **Résultat :** itération 1 en local : `test_mcp_write` 53/53, `test_mcp_oauth` 69/69 (vérifications 1.10 et 3.6 ajustées aux scopes d'écriture), `test_mcp` 78/78, `test_assistant` 101/101.
+
+### 3.4 Reste à faire
+
+- [ ] Déploiement dev et suite complète.
+- [ ] Directive vers cmem_web pour la page « Applications connectées » (#731).
+- [ ] Essai Claude Duet avec écriture sur dev (manuel, #732).

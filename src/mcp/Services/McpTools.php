@@ -2,17 +2,23 @@
 
 namespace Mcp\Services;
 
+use Access\Services\EntitlementService;
 use Assistant\Services\AssistantTools;
+use AuthGroups\Services\LogService;
+use AuthGroups\Services\ReminderList;
 use Database;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
+use ICS\Models\CalendarEvent;
+use ICS\Models\CalendarTodo;
 use ICS\Models\EventOccurrence;
 use PDO;
 use Throwable;
 
 /**
- * Outils MCP en lecture (phase 1, tâche #711) — agenda, tâches de calendrier, tâches de projet.
+ * Outils MCP — lecture (phase 1, #711) : agenda, tâches de calendrier, tâches de projet ;
+ * écriture (phase 3, #727) : événements et tâches de calendrier, journalisée dans mcp_audit.
  *
  * Règles (plan docs/PLAN_mcp_cmemweb.md, décisions C3 et C7) :
  *  - l'identité vient TOUJOURS du jeton ($userId du constructeur), jamais des arguments ;
@@ -20,7 +26,10 @@ use Throwable;
  *    hors calendriers publics d'autres usagers et hors calendriers cachés de projet ;
  *  - tâches de projet : projets possédés seulement, absentes de list_tasks par défaut ;
  *  - tâches chiffrées (enc_alg) jamais renvoyées en clair, jamais cherchées ;
- *  - dates en heure locale de l'usager (YYYY-MM-DDTHH:MM, ou YYYY-MM-DD pour une journée).
+ *  - dates en heure locale de l'usager (YYYY-MM-DDTHH:MM, ou YYYY-MM-DD pour une journée) ;
+ *  - écriture : calendrier possédé ou partagé avec permission write (C3), jamais un calendrier
+ *    caché de projet ni une tâche de projet (phase 4), jamais une tâche chiffrée ; suppressions
+ *    douces (corbeille) ; chaque appel d'écriture → une ligne mcp_audit (identifiants, sans contenu).
  */
 class McpTools
 {
@@ -37,14 +46,26 @@ class McpTools
         'get_freebusy'   => 'calendar.read',
         'list_tasks'     => 'tasks.read',
         'list_projects'  => 'tasks.read',
+        'create_event'   => 'calendar.write',
+        'update_event'   => 'calendar.write',
+        'delete_event'   => 'calendar.write',
+        'create_task'    => 'tasks.write',
+        'update_task'    => 'tasks.write',
+        'delete_task'    => 'tasks.write',
     ];
+
+    public const TITLE_MAX            = 255;
+    public const TEXT_MAX             = 10000;
+    public const MAX_DURATION_MINUTES = 20160; // 14 jours
+    public const TASK_STATUSES        = ['NEEDS-ACTION', 'IN-PROCESS', 'COMPLETED', 'CANCELLED'];
 
     private PDO $pdo;
     private string $tz;
     /** @var array<int, array>|null calendriers visibles, indexés par id */
     private ?array $calendars = null;
 
-    public function __construct(private readonly int $userId, ?PDO $pdo = null)
+    /** @param string|null $clientId client OAuth (journal mcp_audit) ; null = JWT de dev */
+    public function __construct(private readonly int $userId, private readonly ?string $clientId = null, ?PDO $pdo = null)
     {
         $this->pdo = $pdo ?? Database::getInstance()->getConnection();
         $this->tz  = AssistantTools::userTimezone($this->pdo, $userId);
@@ -69,6 +90,21 @@ class McpTools
         $localDate = "Heure locale de l'usager, format YYYY-MM-DDTHH:MM (ou YYYY-MM-DD pour une journée entière).";
         $read      = fn(string $title) => ['title' => $title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
         $empty     = ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false];
+        $write     = fn(string $title, bool $destructive, bool $idempotent) => ['title' => $title, 'readOnlyHint' => false, 'destructiveHint' => $destructive, 'idempotentHint' => $idempotent, 'openWorldHint' => false];
+        // Rappels : même format que l'API (ReminderList) et que l'assistant.
+        $reminders = [
+            'type'        => 'array',
+            'description' => "Rappels. [] = aucun rappel. Canal EMAIL (courriel) ou DISPLAY (notification push) ; minutes_before = délai avant le début ou l'échéance.",
+            'items'       => [
+                'type'                 => 'object',
+                'properties'           => [
+                    'type'           => ['type' => 'string', 'enum' => ['EMAIL', 'DISPLAY']],
+                    'minutes_before' => ['type' => 'integer'],
+                ],
+                'required'             => ['type', 'minutes_before'],
+                'additionalProperties' => false,
+            ],
+        ];
 
         // list_tasks : dérivé du schéma strict de l'assistant (B5), élargi à C3 / C7.
         $assistantListTasks = array_values(array_filter(AssistantTools::definitions(), fn($d) => $d['name'] === 'list_tasks'))[0];
@@ -156,6 +192,120 @@ class McpTools
                 'inputSchema' => $empty,
                 'annotations' => $read('Lister les projets'),
             ],
+            // ---------------- Écriture (phase 3) : calendar.write / tasks.write
+            [
+                'name'        => 'create_event',
+                'description' => "Crée un événement. Sans calendar_id : premier calendrier de l'usager. "
+                    . "Calendrier partagé : permission d'écriture requise (access = shared_write dans list_calendars). "
+                    . "Fin : end, ou duration_minutes (60 par défaut). Une date seule (YYYY-MM-DD) = journée entière.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'title'            => ['type' => 'string', 'description' => 'Titre (255 caractères au plus).'],
+                        'start'            => ['type' => 'string', 'description' => "Début. {$localDate}"],
+                        'end'              => ['type' => 'string', 'description' => "Fin (dernier jour inclus pour une journée entière). {$localDate}"],
+                        'duration_minutes' => ['type' => 'integer', 'description' => 'Durée, si end est absent (1 à 20160).'],
+                        'all_day'          => ['type' => 'boolean', 'description' => 'Journée entière (déduit si start est une date seule).'],
+                        'calendar_id'      => ['type' => 'integer', 'description' => 'Calendrier cible (voir list_calendars).'],
+                        'description'      => ['type' => 'string'],
+                        'location'         => ['type' => 'string'],
+                        'recurrence_rule'  => ['type' => 'string', 'description' => 'Règle RRULE RFC 5545, ex. FREQ=WEEKLY;BYDAY=MO;COUNT=10.'],
+                        'notifications'    => $reminders,
+                    ],
+                    'required'             => ['title', 'start'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Créer un événement', false, false),
+            ],
+            [
+                'name'        => 'update_event',
+                'description' => "Modifie un événement (toute la série s'il est récurrent). Les champs absents restent inchangés ; "
+                    . "chaîne vide = effacer (description, location, recurrence_rule). Si seul start change, la durée est conservée.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'calendar_id'     => ['type' => 'integer'],
+                        'event_id'        => ['type' => 'integer'],
+                        'title'           => ['type' => 'string'],
+                        'start'           => ['type' => 'string', 'description' => "Nouveau début. {$localDate}"],
+                        'end'             => ['type' => 'string', 'description' => "Nouvelle fin. {$localDate}"],
+                        'description'     => ['type' => 'string'],
+                        'location'        => ['type' => 'string'],
+                        'recurrence_rule' => ['type' => 'string'],
+                        'notifications'   => $reminders,
+                    ],
+                    'required'             => ['calendar_id', 'event_id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Modifier un événement', false, true),
+            ],
+            [
+                'name'        => 'delete_event',
+                'description' => "Supprime un événement (toute la série s'il est récurrent). Il va à la corbeille de Cmemweb "
+                    . "(restaurable 30 jours). Confirmer avec l'usager avant d'appeler.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'calendar_id' => ['type' => 'integer'],
+                        'event_id'    => ['type' => 'integer'],
+                    ],
+                    'required'             => ['calendar_id', 'event_id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Supprimer un événement', true, true),
+            ],
+            [
+                'name'        => 'create_task',
+                'description' => "Crée une tâche dans un calendrier (pas dans un projet). Sans calendar_id : premier calendrier de l'usager.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'title'         => ['type' => 'string', 'description' => 'Titre (255 caractères au plus).'],
+                        'due'           => ['type' => 'string', 'description' => "Échéance. {$localDate}"],
+                        'description'   => ['type' => 'string'],
+                        'priority'      => ['type' => 'integer', 'description' => '1 = haute, 5 = moyenne, 9 = basse, 0 = aucune.'],
+                        'calendar_id'   => ['type' => 'integer', 'description' => 'Calendrier cible (voir list_calendars).'],
+                        'notifications' => $reminders,
+                    ],
+                    'required'             => ['title'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Créer une tâche', false, false),
+            ],
+            [
+                'name'        => 'update_task',
+                'description' => "Modifie une tâche de calendrier (statut, titre, échéance, priorité, rappels). Les champs absents restent inchangés. "
+                    . "Tâches de projet et tâches chiffrées : non modifiables ici.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'task_id'       => ['type' => 'integer'],
+                        'title'         => ['type' => 'string'],
+                        'due'           => ['type' => 'string', 'description' => "Nouvelle échéance. {$localDate}"],
+                        'status'        => ['type' => 'string', 'enum' => self::TASK_STATUSES],
+                        'priority'      => ['type' => 'integer'],
+                        'description'   => ['type' => 'string'],
+                        'notifications' => $reminders,
+                    ],
+                    'required'             => ['task_id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Modifier une tâche', false, true),
+            ],
+            [
+                'name'        => 'delete_task',
+                'description' => "Supprime une tâche de calendrier. Elle va à la corbeille de Cmemweb (restaurable 30 jours). "
+                    . "Confirmer avec l'usager avant d'appeler.",
+                'inputSchema' => [
+                    'type'                 => 'object',
+                    'properties'           => [
+                        'task_id' => ['type' => 'integer'],
+                    ],
+                    'required'             => ['task_id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => $write('Supprimer une tâche', true, true),
+            ],
         ];
     }
 
@@ -175,7 +325,7 @@ class McpTools
     public function execute(string $name, array $in): array
     {
         try {
-            return match ($name) {
+            $out = match ($name) {
                 'list_calendars' => $this->listCalendars(),
                 'list_events'    => $this->listEvents($in),
                 'get_event'      => $this->getEvent($in),
@@ -183,14 +333,25 @@ class McpTools
                 'get_freebusy'   => $this->getFreebusy($in),
                 'list_tasks'     => $this->listTasks($in),
                 'list_projects'  => $this->listProjects(),
+                'create_event'   => $this->createEvent($in),
+                'update_event'   => $this->updateEvent($in),
+                'delete_event'   => $this->deleteEvent($in),
+                'create_task'    => $this->createTask($in),
+                'update_task'    => $this->updateTask($in),
+                'delete_task'    => $this->deleteTask($in),
                 default          => ['error' => "Outil inconnu : {$name}"],
             };
         } catch (\Recurr\Exception $e) {
-            return ['error' => 'Règle de récurrence non supportée dans un des calendriers.'];
+            $out = ['error' => 'Règle de récurrence non supportée dans un des calendriers.'];
         } catch (Throwable $e) {
-            \AuthGroups\Services\LogService::error('MCP : échec outil', ['tool' => $name, 'error' => $e->getMessage()]);
-            return ['error' => "Erreur interne pendant l'exécution de l'outil."];
+            LogService::error('MCP : échec outil', ['tool' => $name, 'error' => $e->getMessage()]);
+            $out = ['error' => "Erreur interne pendant l'exécution de l'outil."];
         }
+
+        if (str_ends_with(self::TOOL_SCOPES[$name] ?? '', '.write')) {
+            $this->audit($name, $in, $out);
+        }
+        return $out;
     }
 
     // ------------------------------------------------------------------
@@ -547,7 +708,7 @@ class McpTools
     private static function todoSummary(array $row): array
     {
         $encrypted = !empty($row['enc_alg']);
-        $allDay    = (int) ($row['all_day'] ?? 0) === 1;
+        $allDay    = !empty($row['is_all_day']) || !empty($row['all_day']);
         return [
             'id'          => (int) $row['id'],
             'title'       => $encrypted ? '(tâche chiffrée — contenu illisible pour Claude)' : $row['title'],
@@ -562,7 +723,453 @@ class McpTools
             'calendar_id' => (int) $row['calendar_id'],
             'project_id'  => $row['project_id'] !== null ? (int) $row['project_id'] : null,
             'parent_id'   => isset($row['parent_id']) ? (int) $row['parent_id'] : null,
+            'notifications' => $encrypted ? null
+                : (is_string($row['notifications'] ?? null) ? json_decode($row['notifications'], true) : ($row['notifications'] ?? null)),
         ];
+    }
+
+    // ------------------------------------------------------------------
+    // Écriture (phase 3) — événements
+    // ------------------------------------------------------------------
+
+    /** Calendrier où l'usager peut écrire : possédé ou partagé en écriture, visible (hors calendrier de projet). */
+    private function writableCalendar(mixed $id): ?int
+    {
+        $id  = filter_var($id, FILTER_VALIDATE_INT);
+        $cal = $id !== false ? ($this->calendars()[$id] ?? null) : null;
+        return $cal && in_array($cal['access'], ['owner', 'shared_write'], true) ? (int) $id : null;
+    }
+
+    /** calendar_id fourni (doit être accessible en écriture) ou premier calendrier possédé ; ['error'] sinon. */
+    private function targetCalendar(array $in): array
+    {
+        if (isset($in['calendar_id'])) {
+            $id = $this->writableCalendar($in['calendar_id']);
+            return $id !== null ? ['id' => $id] : ['error' => "Calendrier introuvable ou sans permission d'écriture (voir list_calendars)."];
+        }
+        foreach ($this->calendars() as $id => $cal) {
+            if ($cal['access'] === 'owner') {
+                return ['id' => (int) $id];
+            }
+        }
+        return ['error' => "L'usager n'a aucun calendrier : il doit en créer un dans Cmemweb."];
+    }
+
+    private static function textOrError(array $in, string $key, int $max): array
+    {
+        if (!array_key_exists($key, $in) || $in[$key] === null) {
+            return ['absent' => true];
+        }
+        if (!is_string($in[$key]) || mb_strlen($in[$key]) > $max) {
+            return ['error' => "{$key} : texte de {$max} caractères au plus."];
+        }
+        return ['value' => trim($in[$key])];
+    }
+
+    private static function reminders(array $in): array
+    {
+        if (!array_key_exists('notifications', $in)) {
+            return ['absent' => true];
+        }
+        $check = ReminderList::validate($in['notifications']);
+        return $check['ok'] ? ['value' => $check['value']] : ['error' => 'notifications : ' . $check['error']['message']];
+    }
+
+    /** Événement non supprimé d'un calendrier accessible en écriture, ou ['error']. */
+    private function writableEvent(array $in): array
+    {
+        $calId   = $this->writableCalendar($in['calendar_id'] ?? null);
+        $eventId = filter_var($in['event_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($calId === null || $eventId === false) {
+            return ['error' => "Événement introuvable ou sans permission d'écriture."];
+        }
+        $st = $this->pdo->prepare('SELECT * FROM calendar_events WHERE id = ? AND calendar_id = ? AND deleted_at IS NULL');
+        $st->execute([$eventId, $calId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return $row ? ['row' => $row] : ['error' => "Événement introuvable ou sans permission d'écriture."];
+    }
+
+    private function createEvent(array $in): array
+    {
+        $title = trim((string) ($in['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+            return ['error' => 'Titre requis (' . self::TITLE_MAX . ' caractères au plus).'];
+        }
+        $start = $this->parseLocal((string) ($in['start'] ?? ''));
+        if ($start === null) {
+            return ['error' => 'start invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+        }
+        $allDay = $start[1] || !empty($in['all_day']);
+        $times  = $this->eventTimes($start[0], $allDay, $in);
+        if (isset($times['error'])) {
+            return $times;
+        }
+        $desc = self::textOrError($in, 'description', self::TEXT_MAX);
+        $loc  = self::textOrError($in, 'location', self::TITLE_MAX);
+        $rem  = self::reminders($in);
+        foreach ([$desc, $loc, $rem] as $c) {
+            if (isset($c['error'])) {
+                return $c;
+            }
+        }
+        $rrule = trim((string) ($in['recurrence_rule'] ?? ''));
+        if ($rrule !== '' && (strlen($rrule) > 255 || !CalendarEvent::isValidRecurrenceRule($rrule))) {
+            return ['error' => 'Règle de récurrence invalide (RRULE RFC 5545 attendue, ex. FREQ=WEEKLY;COUNT=5).'];
+        }
+        $cal = $this->targetCalendar($in);
+        if (isset($cal['error'])) {
+            return $cal;
+        }
+
+        $event                 = new CalendarEvent();
+        $event->calendarId     = $cal['id'];
+        $event->userId         = $this->userId;
+        $event->title          = $title;
+        $event->startDatetime  = $times['start'];
+        $event->endDatetime    = $times['end'];
+        $event->allDay         = $allDay;
+        $event->description    = ($desc['value'] ?? '') !== '' ? $desc['value'] : null;
+        $event->location       = ($loc['value'] ?? '') !== '' ? $loc['value'] : null;
+        $event->recurrenceRule = $rrule !== '' ? $rrule : null;
+        $event->timezone       = $this->tz;
+        $event->notifications  = $rem['value'] ?? null;
+        $created               = $event->create();
+
+        return $this->getEvent(['calendar_id' => $cal['id'], 'event_id' => (int) $created['id']]);
+    }
+
+    /**
+     * Début / fin stockés (heure locale de l'usager, fuseau de l'événement = celui de l'usager).
+     * Journée entière : fin = dernier jour inclus. Sinon : end, ou duration_minutes (60 par défaut).
+     */
+    private function eventTimes(DateTimeImmutable $start, bool $allDay, array $in, ?DateTimeImmutable $keepEnd = null): array
+    {
+        $end = null;
+        if (isset($in['end']) && $in['end'] !== '') {
+            $e = $this->parseLocal((string) $in['end']);
+            if ($e === null) {
+                return ['error' => 'end invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+            }
+            $end = $e[0];
+        } elseif (isset($in['duration_minutes'])) {
+            $min = filter_var($in['duration_minutes'], FILTER_VALIDATE_INT);
+            if ($min === false || $min < 1 || $min > self::MAX_DURATION_MINUTES) {
+                return ['error' => 'duration_minutes : entier de 1 à ' . self::MAX_DURATION_MINUTES . '.'];
+            }
+            $end = $start->add(new DateInterval("PT{$min}M"));
+        } elseif ($keepEnd !== null) {
+            $end = $keepEnd;
+        }
+
+        if ($allDay) {
+            $last = $end ?? $start;
+            if ($last->format('Y-m-d') < $start->format('Y-m-d')) {
+                return ['error' => 'La fin doit suivre le début.'];
+            }
+            return ['start' => $start->format('Y-m-d 00:00:00'), 'end' => $last->format('Y-m-d 23:59:59')];
+        }
+        $end ??= $start->add(new DateInterval('PT60M'));
+        if ($end <= $start) {
+            return ['error' => 'La fin doit suivre le début.'];
+        }
+        return ['start' => $start->format('Y-m-d H:i:s'), 'end' => $end->format('Y-m-d H:i:s')];
+    }
+
+    private function updateEvent(array $in): array
+    {
+        $found = $this->writableEvent($in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $row   = $found['row'];
+        $event = new CalendarEvent();
+        $event->id = (int) $row['id'];
+        $changed   = false;
+
+        if (isset($in['title'])) {
+            $title = trim((string) $in['title']);
+            if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+                return ['error' => 'Titre invalide (' . self::TITLE_MAX . ' caractères au plus).'];
+            }
+            $event->title = $title;
+            $changed      = true;
+        }
+
+        if ((isset($in['start']) && $in['start'] !== '') || (isset($in['end']) && $in['end'] !== '')) {
+            // Horaire ramené dans le fuseau de l'usager (l'événement a pu être créé dans un autre).
+            $allDay = (bool) $row['all_day'];
+            $srcTz  = $row['timezone'] ?: ($this->calendars()[(int) $row['calendar_id']]['timezone'] ?? $this->tz);
+            $oldS   = $this->parseLocal($this->toUser($row['start_datetime'], $srcTz, $allDay))[0];
+            $oldE   = $this->parseLocal($this->toUser($row['end_datetime'], $srcTz, $allDay))[0];
+            $start  = $oldS;
+            if (isset($in['start']) && $in['start'] !== '') {
+                $s = $this->parseLocal((string) $in['start']);
+                if ($s === null) {
+                    return ['error' => 'start invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+                }
+                [$start, $allDay] = $s;
+            }
+            // Seul start change : la durée est conservée.
+            $keepEnd = $start->add($oldS->diff($oldE));
+            $times   = $this->eventTimes($start, $allDay, $in, $keepEnd);
+            if (isset($times['error'])) {
+                return $times;
+            }
+            $event->startDatetime = $times['start'];
+            $event->endDatetime   = $times['end'];
+            $event->allDay        = $allDay ? 1 : 0;
+            $event->timezone      = $this->tz;
+            $changed              = true;
+        }
+
+        foreach (['description' => ['description', self::TEXT_MAX], 'location' => ['location', self::TITLE_MAX]] as $key => [$prop, $max]) {
+            $t = self::textOrError($in, $key, $max);
+            if (isset($t['error'])) {
+                return $t;
+            }
+            if (isset($t['value'])) {
+                if ($t['value'] === '') {
+                    $event->nullFields[] = $key;
+                } else {
+                    $event->{$prop} = $t['value'];
+                }
+                $changed = true;
+            }
+        }
+        if (isset($in['recurrence_rule'])) {
+            $rrule = trim((string) $in['recurrence_rule']);
+            if ($rrule === '') {
+                $event->nullFields[] = 'recurrence_rule';
+            } elseif (strlen($rrule) > 255 || !CalendarEvent::isValidRecurrenceRule($rrule)) {
+                return ['error' => 'Règle de récurrence invalide (RRULE RFC 5545 attendue).'];
+            } else {
+                $event->recurrenceRule = $rrule;
+            }
+            $changed = true;
+        }
+        $rem = self::reminders($in);
+        if (isset($rem['error'])) {
+            return $rem;
+        }
+        if (!isset($rem['absent'])) {
+            $event->notifications    = $rem['value'];
+            $event->notificationsSet = true;
+            $changed                 = true;
+        }
+        if (!$changed) {
+            return ['error' => 'Aucun champ à modifier.'];
+        }
+
+        $event->update();
+        return $this->getEvent(['calendar_id' => (int) $row['calendar_id'], 'event_id' => (int) $row['id']]);
+    }
+
+    private function deleteEvent(array $in): array
+    {
+        $found = $this->writableEvent($in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $id        = (int) $found['row']['id'];
+        $event     = new CalendarEvent();
+        $event->id = $id;
+        $event->softDelete();
+        EventOccurrence::cancelAllForEvent($id);
+        return ['deleted' => true, 'event_id' => $id, 'calendar_id' => (int) $found['row']['calendar_id'],
+                'note' => 'Événement placé dans la corbeille de Cmemweb (restaurable 30 jours).'];
+    }
+
+    // ------------------------------------------------------------------
+    // Écriture (phase 3) — tâches de calendrier
+    // ------------------------------------------------------------------
+
+    /** Tâche modifiable : non supprimée, hors projet, non chiffrée, calendrier accessible en écriture. */
+    private function writableTask(array $in): array
+    {
+        $id = filter_var($in['task_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($id === false) {
+            return ['error' => 'Tâche introuvable.'];
+        }
+        $st = $this->pdo->prepare('SELECT * FROM calendar_todos WHERE id = ? AND deleted_at IS NULL');
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return ['error' => 'Tâche introuvable.'];
+        }
+        if ($row['project_id'] !== null) {
+            $own = isset($this->projects()[(int) $row['project_id']]);
+            return ['error' => $own ? 'Tâche de projet : à modifier dans Cmemweb (pas encore possible depuis Claude).' : 'Tâche introuvable.'];
+        }
+        if ($this->writableCalendar($row['calendar_id']) === null) {
+            return ['error' => isset($this->calendars()[(int) $row['calendar_id']])
+                ? "Calendrier partagé en lecture seule : modification impossible."
+                : 'Tâche introuvable.'];
+        }
+        if (!empty($row['enc_alg'])) {
+            return ['error' => "Tâche chiffrée de bout en bout : modifiable seulement dans l'application Cmemweb."];
+        }
+        return ['row' => $row];
+    }
+
+    private function createTask(array $in): array
+    {
+        $title = trim((string) ($in['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+            return ['error' => 'Titre requis (' . self::TITLE_MAX . ' caractères au plus).'];
+        }
+        $due = null;
+        if (isset($in['due']) && $in['due'] !== '') {
+            $due = $this->parseLocal((string) $in['due']);
+            if ($due === null) {
+                return ['error' => 'due invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+            }
+        }
+        $priority = $in['priority'] ?? 0;
+        if (!is_int($priority) || $priority < 0 || $priority > 9) {
+            return ['error' => 'priority : entier de 0 à 9.'];
+        }
+        $desc = self::textOrError($in, 'description', self::TEXT_MAX);
+        $rem  = self::reminders($in);
+        foreach ([$desc, $rem] as $c) {
+            if (isset($c['error'])) {
+                return $c;
+            }
+        }
+        $cal = $this->targetCalendar($in);
+        if (isset($cal['error'])) {
+            return $cal;
+        }
+        $model = new CalendarTodo();
+        if (EntitlementService::checkQuota($this->userId, 'max_tasks', $model->countByUserId($this->userId))) {
+            return ['error' => 'Quota de tâches atteint pour ce compte.'];
+        }
+
+        $todo                  = new CalendarTodo();
+        $todo->calendarId      = $cal['id'];
+        $todo->userId          = $this->userId;
+        $todo->title           = $title;
+        $todo->description     = ($desc['value'] ?? '') !== '' ? $desc['value'] : null;
+        $todo->due             = $due ? ($due[1] ? $due[0]->format('Y-m-d 00:00:00') : $due[0]->format('Y-m-d H:i:s')) : null;
+        $todo->isAllDay        = $due[1] ?? false;
+        $todo->status          = 'NEEDS-ACTION';
+        $todo->priority        = $priority;
+        $todo->percentComplete = 0;
+        $todo->timezone        = $this->tz;
+        $todo->notifications   = $rem['value'] ?? null;
+        $row                   = $todo->create();
+
+        return ['task' => self::todoSummary($row), 'timezone' => $this->tz];
+    }
+
+    private function updateTask(array $in): array
+    {
+        $found = $this->writableTask($in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $id       = (int) $found['row']['id'];
+        $todo     = new CalendarTodo();
+        $todo->id = $id;
+        $changed  = false;
+
+        if (isset($in['title'])) {
+            $title = trim((string) $in['title']);
+            if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+                return ['error' => 'Titre invalide (' . self::TITLE_MAX . ' caractères au plus).'];
+            }
+            $todo->title = $title;
+            $changed     = true;
+        }
+        if (isset($in['due']) && $in['due'] !== '') {
+            $due = $this->parseLocal((string) $in['due']);
+            if ($due === null) {
+                return ['error' => 'due invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+            }
+            $todo->due      = $due[1] ? $due[0]->format('Y-m-d 00:00:00') : $due[0]->format('Y-m-d H:i:s');
+            $todo->isAllDay = $due[1] ? 1 : 0;
+            $todo->timezone = $this->tz;
+            $changed        = true;
+        }
+        if (isset($in['status'])) {
+            if (!in_array($in['status'], self::TASK_STATUSES, true)) {
+                return ['error' => 'Statut invalide : ' . implode(', ', self::TASK_STATUSES) . '.'];
+            }
+            $todo->status = $in['status'];
+            if ($in['status'] === 'COMPLETED') {
+                $todo->completed       = date('Y-m-d H:i:s');
+                $todo->percentComplete = 100;
+            }
+            $changed = true;
+        }
+        if (isset($in['priority'])) {
+            if (!is_int($in['priority']) || $in['priority'] < 0 || $in['priority'] > 9) {
+                return ['error' => 'priority : entier de 0 à 9.'];
+            }
+            $todo->priority = $in['priority'];
+            $changed        = true;
+        }
+        $desc = self::textOrError($in, 'description', self::TEXT_MAX);
+        if (isset($desc['error'])) {
+            return $desc;
+        }
+        if (isset($desc['value'])) {
+            $todo->description = $desc['value'];
+            $changed           = true;
+        }
+        $rem = self::reminders($in);
+        if (isset($rem['error'])) {
+            return $rem;
+        }
+        if (!isset($rem['absent'])) {
+            $todo->notifications    = $rem['value'];
+            $todo->notificationsSet = true;
+            $changed                = true;
+        }
+        if (!$changed) {
+            return ['error' => 'Aucun champ à modifier.'];
+        }
+
+        $todo->update();
+        return ['task' => self::todoSummary((new CalendarTodo())->getById($id)), 'timezone' => $this->tz];
+    }
+
+    private function deleteTask(array $in): array
+    {
+        $found = $this->writableTask($in);
+        if (isset($found['error'])) {
+            return $found;
+        }
+        $id = (int) $found['row']['id'];
+        (new CalendarTodo())->softDeleteById($id);
+        return ['deleted' => true, 'task_id' => $id, 'calendar_id' => (int) $found['row']['calendar_id'],
+                'note' => 'Tâche placée dans la corbeille de Cmemweb (restaurable 30 jours).'];
+    }
+
+    // ------------------------------------------------------------------
+    // Journal mcp_audit (B2) : identifiants touchés, jamais le contenu
+    // ------------------------------------------------------------------
+
+    private function audit(string $tool, array $in, array $out): void
+    {
+        $isEvent = str_ends_with($tool, '_event');
+        $ids     = $isEvent
+            ? ['event_id' => $out['event']['event_id'] ?? $out['event_id'] ?? $in['event_id'] ?? null]
+            : ['task_id' => $out['task']['id'] ?? $out['task_id'] ?? $in['task_id'] ?? null];
+        $ids['calendar_id'] = $out['event']['calendar_id'] ?? $out['task']['calendar_id'] ?? $out['calendar_id'] ?? $in['calendar_id'] ?? null;
+
+        $targets = [];
+        foreach ($ids as $k => $v) {
+            $v = filter_var($v, FILTER_VALIDATE_INT);
+            if ($v !== false) {
+                $targets[$k] = [$v];
+            }
+        }
+        try {
+            $this->pdo->prepare('INSERT INTO mcp_audit (user_id, client_id, tool, target_ids, status) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$this->userId, $this->clientId, $tool, $targets ? json_encode($targets) : null, isset($out['error']) ? 'FAILED' : 'DONE']);
+        } catch (Throwable $e) {
+            LogService::error('MCP : échec journal mcp_audit', ['tool' => $tool, 'error' => $e->getMessage()]);
+        }
     }
 
     // ------------------------------------------------------------------

@@ -66,7 +66,7 @@ class McpRouteHandler extends BaseRouteHandler
         if ($auth === null) {
             return;
         }
-        [$userId, $scopes] = $auth;
+        [$userId, $scopes, $clientId] = $auth;
 
         if (!$this->moduleAvailable($userId)) {
             $this->send(403, McpServer::error(null, McpServer::INVALID_REQUEST,
@@ -89,11 +89,11 @@ class McpRouteHandler extends BaseRouteHandler
             return;
         }
 
-        [$code, $message] = (new McpServer($userId, $scopes))->handle((string) file_get_contents('php://input'));
+        [$code, $message] = (new McpServer($userId, $scopes, $clientId))->handle((string) file_get_contents('php://input'));
         $this->send($code, $message);
     }
 
-    /** [usager, scopes] authentifié, ou null (réponse déjà envoyée). */
+    /** [usager, scopes, client_id|null] authentifié, ou null (réponse déjà envoyée). */
     private function authenticate(): ?array
     {
         $token = $this->bearerToken();
@@ -106,7 +106,7 @@ class McpRouteHandler extends BaseRouteHandler
         }
         // Jeton valide : statut du compte (pending / suspended → 403) et compte supprimé.
         $user = $this->authService?->authenticate();
-        return $user ? [(int) $user['user_id'], McpConfig::READ_SCOPES] : null;
+        return $user ? [(int) $user['user_id'], McpConfig::READ_SCOPES, null] : null;
     }
 
     /** Jeton d'accès OAuth : actif, émis pour cette ressource, compte encore accessible. */
@@ -128,7 +128,7 @@ class McpRouteHandler extends BaseRouteHandler
             $this->send(403, McpServer::error(null, McpServer::INVALID_REQUEST, 'Compte non accessible.', ['code' => $code]));
             return null;
         }
-        return [(int) $row['user_id'], explode(' ', (string) $row['scope'])];
+        return [(int) $row['user_id'], explode(' ', (string) $row['scope']), (string) $row['client_id']];
     }
 
     private function unauthorized(): void

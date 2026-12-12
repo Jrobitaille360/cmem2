@@ -2,7 +2,7 @@
 
 Serveur [Model Context Protocol](https://modelcontextprotocol.io) de cmem2 : il permet à Claude de lire l'agenda, les tâches et les projets d'un usager Cmemweb. Plan : `docs/PLAN_mcp_cmemweb.md` (tâche racine cmem #703).
 
-> **État : lecture seule.** Claude se connecte par OAuth 2.1 (phase 2). L'écriture (agenda, tâches) arrive en phase 3, par une seconde autorisation. En dev, un JWT cmem2 est aussi accepté (`MCP_DEV_ALLOW_JWT=true`, ignoré en production).
+> **État : lecture et écriture.** Claude se connecte par OAuth 2.1 (phase 2). L'écriture des événements et des tâches de calendrier (phase 3) n'est accordée que si l'usager coche la case « Modifications » de la page de consentement. Les tâches de projet restent en lecture (phase 4). En dev, un JWT cmem2 est aussi accepté, en lecture seule (`MCP_DEV_ALLOW_JWT=true`, ignoré en production).
 
 ## Adresse et transport
 
@@ -58,6 +58,31 @@ Dates : heure locale de l'usager (`users.timezone`), format `YYYY-MM-DDTHH:MM`, 
 
 Sans `status`, les tâches `COMPLETED` et `CANCELLED` sont exclues.
 
+## Outils (écriture)
+
+Visibles seulement avec le scope correspondant (`calendar.write`, `tasks.write`). Annotations MCP : `readOnlyHint: false`, `destructiveHint: true` sur les suppressions.
+
+| Outil | Arguments | Renvoie |
+| - | - | - |
+| `create_event` | `title`, `start`, `end?`, `duration_minutes?` (60 par défaut), `all_day?`, `calendar_id?`, `description?`, `location?`, `recurrence_rule?`, `notifications?` | `event` (même forme que `get_event`) |
+| `update_event` | `calendar_id`, `event_id`, `title?`, `start?`, `end?`, `description?`, `location?`, `recurrence_rule?`, `notifications?` | `event` mis à jour |
+| `delete_event` | `calendar_id`, `event_id` | `deleted`, `event_id`, `calendar_id` |
+| `create_task` | `title`, `due?`, `description?`, `priority?` (0 à 9), `calendar_id?`, `notifications?` | `task` (même forme que `list_tasks`, plus `notifications`) |
+| `update_task` | `task_id`, `title?`, `due?`, `status?`, `priority?`, `description?`, `notifications?` | `task` mise à jour |
+| `delete_task` | `task_id` | `deleted`, `task_id`, `calendar_id` |
+
+Règles :
+
+- **Calendrier cible :** `calendar_id` doit être possédé ou partagé avec la permission `write` (`access` = `owner` ou `shared_write` dans `list_calendars`). Sans `calendar_id` : premier calendrier possédé. Jamais un calendrier caché de projet.
+- **Horaires :** heure locale de l'usager ; l'événement est enregistré dans son fuseau. Une date seule = journée entière (fin = dernier jour inclus). Fin avant le début → `isError`. `update_event` sans `end` conserve la durée.
+- **Récurrence :** `recurrence_rule` validée (RRULE RFC 5545). `update_event` et `delete_event` portent sur toute la série.
+- **Rappels (`notifications`) :** liste `[{type: EMAIL|DISPLAY, minutes_before}]`, mêmes règles que l'API ; `[]` = aucun rappel.
+- **Effacer un champ :** chaîne vide pour `description`, `location`, `recurrence_rule` (`update_event`).
+- **Tâches refusées :** tâches de projet (phase 4), tâches chiffrées (`enc_alg`, toute écriture, suppression comprise), calendrier partagé en lecture.
+- **Quota :** `create_task` respecte `max_tasks`.
+- **Suppression :** douce, l'élément va à la corbeille (restaurable 30 jours dans Cmemweb).
+- **Journal :** chaque appel d'outil d'écriture ajoute une ligne `mcp_audit` (`user_id`, `client_id`, `tool`, `target_ids` = identifiants touchés, `status` `DONE` / `FAILED`) — jamais de titre, de lieu ni de description. Les lectures ne sont pas journalisées.
+
 ## Connexion OAuth 2.1 (Claude)
 
 Dans Claude : Paramètres > Connecteurs > Ajouter un connecteur personnalisé, URL `https://cmem2.journauxdebord.com/mcp` (dev : `https://dev-cmem2.journauxdebord.com/mcp`). Claude fait le reste :
@@ -75,13 +100,13 @@ Dans Claude : Paramètres > Connecteurs > Ajouter un connecteur personnalisé, U
 | `GET /.well-known/oauth-authorization-server` | `issuer`, endpoints, `code_challenge_methods_supported: ["S256"]`, grants, méthodes d'authentification du client |
 | `POST /oauth/register` | Corps JSON. `redirect_uris` limitées à `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback` (`MCP_OAUTH_REDIRECT_URIS`) et `http://localhost` / `http://127.0.0.1` sur tout port et tout chemin (Claude Code, MCP Inspector). `token_endpoint_auth_method` : `none` (défaut), `client_secret_post` ou `client_secret_basic` (secret renvoyé une seule fois). `201` ; `400 invalid_redirect_uri` / `invalid_client_metadata` ; `429` au-delà de `MCP_OAUTH_REGISTER_PER_HOUR` par IP |
 | `GET /oauth/authorize` | Page HTML servie par cmem2. Client ou `redirect_uri` invalide : page d'erreur `400`, sans redirection. Autres erreurs : redirection avec `error` (`unsupported_response_type`, `invalid_request` si PKCE S256 absent, `invalid_scope`, `invalid_target` si `resource` n'est pas l'URL de `/mcp`) et `state` |
-| `POST /oauth/authorize` | Formulaire de la page : paramètres de la demande, `session_token` (JWT obtenu par `/auth/verify-code`), `decision` (`allow` / `deny`). Refus → `error=access_denied`. Compte non approuvé ou module `mcp` non coché → page `403`, aucun code. Accord → active le module `mcp` et redirige avec `code`, `state` et `iss` (RFC 9207) |
+| `POST /oauth/authorize` | Formulaire de la page : paramètres de la demande, `session_token` (JWT obtenu par `/auth/verify-code`), `decision` (`allow` / `deny`), `grant_write=1` si la case « Modifications » est cochée. Refus → `error=access_denied`. Compte non approuvé ou module `mcp` non coché → page `403`, aucun code. Accord → active le module `mcp` et redirige avec `code`, `state` et `iss` (RFC 9207) |
 | `POST /oauth/token` | `application/x-www-form-urlencoded`. `authorization_code` : `code`, `redirect_uri`, `code_verifier`, `client_id` (ou authentification du client). `refresh_token` : rotation à chaque usage. Réponse `access_token`, `token_type: Bearer`, `expires_in: 3600`, `refresh_token`, `scope`, `Cache-Control: no-store`. Erreurs `invalid_grant`, `invalid_client` (`401`), `unsupported_grant_type`, `invalid_scope`, `invalid_target` |
 | `POST /oauth/revoke` | RFC 7009 : `token`, `token_type_hint`, client. Toujours `200`. Un jeton de rafraîchissement révoque toute sa famille |
 | `GET /oauth/clients` | JWT de l'usager. Applications connectées : `client_id`, `client_name`, `scopes`, `connected_at`, `last_used_at` |
 | `DELETE /oauth/clients/{client_id}` | JWT de l'usager. Révoque tous ses jetons pour ce client ; `404` si aucun jeton actif |
 
-Scopes : `calendar.read` (5 outils d'agenda), `tasks.read` (`list_tasks`, `list_projects`), `offline_access`. Sans `scope`, tous sont accordés. Les scopes d'écriture n'existent pas encore (décision C2 : seconde autorisation en phase 3).
+Scopes : `calendar.read` (5 outils d'agenda), `tasks.read` (`list_tasks`, `list_projects`), `calendar.write` (`create_event`, `update_event`, `delete_event`), `tasks.write` (`create_task`, `update_task`, `delete_task`), `offline_access`. Sans `scope` : lecture + `offline_access`, jamais l'écriture. Un scope d'écriture demandé s'affiche sur la page de consentement comme une case « Modifications » décochée par défaut (décision C2) : non cochée, le jeton est émis sans les scopes d'écriture (le champ `scope` de la réponse de `/oauth/token` le dit). Au moins un scope de lecture est exigé.
 
 Sécurité des jetons :
 

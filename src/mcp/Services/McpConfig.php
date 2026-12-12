@@ -69,6 +69,9 @@ final class McpConfig
     /** Scopes de lecture (C2 : l'écriture viendra par une seconde autorisation, phase 3). */
     public const READ_SCOPES = ['calendar.read', 'tasks.read'];
 
+    /** Scopes d'écriture (phase 3) : accordés seulement si l'usager coche la case de la page de consentement (C2). */
+    public const WRITE_SCOPES = ['calendar.write', 'tasks.write'];
+
     public const OFFLINE_SCOPE = 'offline_access';
 
     public const CODE_TTL_SECONDS    = 600;
@@ -81,6 +84,12 @@ final class McpConfig
 
     /** @return string[] */
     public static function supportedScopes(): array
+    {
+        return array_merge(self::READ_SCOPES, self::WRITE_SCOPES, [self::OFFLINE_SCOPE]);
+    }
+
+    /** Scopes accordés quand le client n'en demande aucun : lecture seule. */
+    public static function defaultScopes(): array
     {
         return array_merge(self::READ_SCOPES, [self::OFFLINE_SCOPE]);
     }
