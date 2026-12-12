@@ -243,7 +243,7 @@
             "due": "optionnel",
             "status": "optionnel : NEEDS-ACTION | IN-PROCESS | COMPLETED (→ 100 %) | CANCELLED",
             "priority": "optionnel",
-            "percent_complete": "optionnel, 0 à 100",
+            "percent_complete": "optionnel, 0 à 100 ; sans status : 100 → COMPLETED, 1 à 99 sur une tâche NEEDS-ACTION → IN-PROCESS",
             "description": "optionnel",
             "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel",
             "parent_id": "optionnel, tâche de projet : tâche du même projet ou null (retirer)",

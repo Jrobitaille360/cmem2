@@ -12,6 +12,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 ### Ajouté
 
 - Serveur MCP, phase 4 — écriture des tâches de projet (tâche cmem #734) : `create_task` accepte `project_id` (projet possédé, exclusif de `calendar_id`) avec `parent_id` et `depends_on` (tâches du même projet, lien fin → début) ; `update_task` et `delete_task` acceptent les tâches des projets de l'usager, avec `parent_id` (`null` = retirer), `depends_on` (remplace la liste) et `percent_complete` (aussi pour les tâches de calendrier). Écriture en transaction validée par `GraphValidator` : une boucle de hiérarchie ou de dépendances est refusée sans rien écrire. Échéances des tâches de projet stockées en UTC comme `POST /projets/projects/{id}/tasks`. `mcp_audit` journalise `project_id`. Page de consentement : `tasks.write` couvre les tâches de projet. Docs `docs/docs-api/mcp/` (GUIDE + JSON 1.3.0). Tests `test_mcp_write.php` (section 6).
+- MCP `update_task` : un `percent_complete` fourni sans `status` ajuste le statut — 100 % passe la tâche à « Terminée » (avec date de complétion), 1 à 99 % passe une tâche « À faire » à « En cours » ; un `status` explicite reste prioritaire, une tâche annulée n'est pas rouverte sous 100 %. Tâches de calendrier et de projet. Tests `test_mcp_write.php` (section 7).
 
 ### Corrigé
 

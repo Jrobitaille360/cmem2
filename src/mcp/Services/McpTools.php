@@ -295,7 +295,7 @@ class McpTools
                         'due'           => ['type' => 'string', 'description' => "Nouvelle échéance. {$localDate}"],
                         'status'        => ['type' => 'string', 'enum' => self::TASK_STATUSES],
                         'priority'      => ['type' => 'integer'],
-                        'percent_complete' => ['type' => 'integer', 'description' => 'Avancement, de 0 à 100.'],
+                        'percent_complete' => ['type' => 'integer', 'description' => 'Avancement, de 0 à 100. Sans status : 100 passe la tâche à COMPLETED, 1 à 99 passe une tâche NEEDS-ACTION à IN-PROCESS.'],
                         'description'   => ['type' => 'string'],
                         'notifications' => $reminders,
                         'parent_id'     => ['type' => ['integer', 'null'], 'description' => 'Tâche de projet : nouvelle tâche parente du même projet ; null = retirer le parent.'],
@@ -1153,6 +1153,13 @@ class McpTools
             }
             $todo->percentComplete = $in['percent_complete'];
             $changed               = true;
+            $implied = isset($in['status']) ? null : self::statusFromPercent($in['percent_complete'], (string) ($found['row']['status'] ?? ''));
+            if ($implied !== null) {
+                $todo->status = $implied;
+                if ($implied === 'COMPLETED') {
+                    $todo->completed = date('Y-m-d H:i:s');
+                }
+            }
         }
         $desc = self::textOrError($in, 'description', self::TEXT_MAX);
         if (isset($desc['error'])) {
@@ -1305,6 +1312,19 @@ class McpTools
         return isset($r['error']) ? $r : $this->projectTaskOut($r['id']);
     }
 
+    /**
+     * Statut déduit d'un pourcentage fourni sans statut explicite :
+     * 100 % → COMPLETED (sauf si déjà terminée) ; 1–99 % sur une tâche « À faire » → IN-PROCESS.
+     * Sinon null (statut inchangé).
+     */
+    private static function statusFromPercent(int $pct, string $current): ?string
+    {
+        if ($pct === 100) {
+            return $current === 'COMPLETED' ? null : 'COMPLETED';
+        }
+        return ($pct > 0 && $current === 'NEEDS-ACTION') ? 'IN-PROCESS' : null;
+    }
+
     private function updateProjectTask(array $row, array $project, array $in): array
     {
         $pid   = (int) $project['id'];
@@ -1342,6 +1362,13 @@ class McpTools
                 return ['error' => 'percent_complete : entier de 0 à 100.'];
             }
             $data['percentComplete'] = $in['percent_complete'];
+            $implied = isset($in['status']) ? null : self::statusFromPercent($in['percent_complete'], (string) ($row['status'] ?? ''));
+            if ($implied !== null) {
+                $data['status'] = $implied;
+                if ($implied === 'COMPLETED') {
+                    $data['completedAt'] = date('Y-m-d H:i:s');
+                }
+            }
         }
         if (isset($in['priority'])) {
             if (!is_int($in['priority']) || $in['priority'] < 0 || $in['priority'] > 9) {

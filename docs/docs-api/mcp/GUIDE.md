@@ -68,7 +68,7 @@ Visibles seulement avec le scope correspondant (`calendar.write`, `tasks.write`)
 | `update_event` | `calendar_id`, `event_id`, `title?`, `start?`, `end?`, `description?`, `location?`, `recurrence_rule?`, `notifications?` | `event` mis à jour |
 | `delete_event` | `calendar_id`, `event_id` | `deleted`, `event_id`, `calendar_id` |
 | `create_task` | `title`, `due?`, `description?`, `priority?` (0 à 9), `notifications?`, et `calendar_id?` ou `project_id?` (+ `parent_id?`, `depends_on?`) | `task` (même forme que `list_tasks`, plus `notifications` ; tâche de projet : `depends_on`) |
-| `update_task` | `task_id`, `title?`, `due?`, `status?`, `priority?`, `percent_complete?` (0 à 100), `description?`, `notifications?` ; tâche de projet : `parent_id?` (`null` = retirer), `depends_on?` | `task` mise à jour |
+| `update_task` | `task_id`, `title?`, `due?`, `status?`, `priority?`, `percent_complete?` (0 à 100 ; sans `status`, 100 → `COMPLETED`, 1 à 99 sur une tâche `NEEDS-ACTION` → `IN-PROCESS`), `description?`, `notifications?` ; tâche de projet : `parent_id?` (`null` = retirer), `depends_on?` | `task` mise à jour |
 | `delete_task` | `task_id` | `deleted`, `task_id`, `calendar_id` (ou `project_id`) |
 
 Règles :
