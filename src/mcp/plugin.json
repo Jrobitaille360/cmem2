@@ -1,0 +1,20 @@
+{
+    "name": "Mcp",
+    "version": "1.0.0",
+    "description": "Serveur MCP (Model Context Protocol) pour Claude — agenda, tâches et projets en lecture (phase 1)",
+    "author": "CMEM Team",
+    "namespace": "Mcp",
+    "main_class": "Mcp\\McpPlugin",
+    "min_cmem_version": "2.33.0",
+    "status": "active",
+    "dependencies": {
+        "cmem2_core": ">=2.22.0"
+    },
+    "routes": {
+        "prefix": "/mcp",
+        "public_routes": [],
+        "auth_routes": [
+            "/mcp"
+        ]
+    }
+}

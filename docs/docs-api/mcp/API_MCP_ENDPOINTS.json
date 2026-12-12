@@ -1,0 +1,92 @@
+{
+  "api": {
+    "name": "MCP API",
+    "version": "1.0.0",
+    "description": "Serveur MCP (Model Context Protocol) pour Claude — transport HTTP streamable sans état, JSON-RPC 2.0. Phase 1 : outils en lecture sur l'agenda (calendriers possédés + partagés, récurrences développées), les tâches de calendrier et les tâches de projet.",
+    "generated": "2026-12-12",
+    "base_url": "/mcp",
+    "authentication": {
+      "types": ["JWT (dev)"],
+      "description": "Phase 1 : Authorization: Bearer <jwt cmem2>, accepté seulement si MCP_DEV_ALLOW_JWT=true et APP_ENV différent de production. OAuth 2.1 en phase 2. Sans jeton valide : 401 + WWW-Authenticate: Bearer resource_metadata=\"<BASE_URL>/.well-known/oauth-protected-resource\"."
+    },
+    "notes": [
+      "MCP_ENABLED=false → 404.",
+      "Gating : module « mcp » coché (user_module_grants) ET activé (PATCH /modules/mcp {enabled: true}). Sinon 403, error.data.code = MODULE_NOT_AVAILABLE.",
+      "Limite de débit par usager (pas par IP) : MCP_RATE_LIMIT_PER_MINUTE (défaut 120) → 429 + Retry-After: 60, error.data.code = RATE_LIMITED.",
+      "Sans état : aucun Mcp-Session-Id, aucun flux SSE, aucun lot. Notifications et réponses du client → 202 sans corps.",
+      "Versions du protocole : 2025-11-25, 2025-06-18, 2025-03-26. En-tête MCP-Protocol-Version inconnu → 400.",
+      "Dates des outils : heure locale de l'usager (users.timezone), YYYY-MM-DDTHH:MM ou YYYY-MM-DD ; fuseau rappelé dans chaque réponse.",
+      "Tâches chiffrées de bout en bout (enc_alg) : jamais renvoyées en clair, jamais cherchées."
+    ]
+  },
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/mcp",
+      "description": "Un message JSON-RPC 2.0. Méthodes : initialize, ping, tools/list, tools/call.",
+      "headers": {
+        "Authorization": "Bearer <jeton> (requis)",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "optionnel, version négociée"
+      },
+      "request_examples": [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "claude", "version": "1.0"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_events", "arguments": {"start": "2026-12-14", "end": "2026-12-20"}}}
+      ],
+      "response_example": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [{"type": "text", "text": "{\"events\":[…],\"count\":1,\"timezone\":\"America/Montreal\"}"}],
+          "structuredContent": {
+            "events": [
+              {"event_id": 42, "calendar_id": 7, "title": "Dentiste", "start": "2026-12-15T10:00", "end": "2026-12-15T11:00", "all_day": false, "location": null, "recurring": false, "occurrence_date": "2026-12-15", "status": "confirmed"}
+            ],
+            "count": 1,
+            "timezone": "America/Montreal"
+          },
+          "isError": false
+        }
+      },
+      "responses": {
+        "200": "Réponse JSON-RPC (result ou error)",
+        "202": "Notification ou réponse du client acceptée, sans corps",
+        "400": "JSON invalide (-32700), requête invalide (-32600), MCP-Protocol-Version non prise en charge",
+        "401": "Jeton absent ou invalide (WWW-Authenticate: Bearer resource_metadata=…)",
+        "403": "Compte non approuvé, module mcp non disponible (MODULE_NOT_AVAILABLE), Origin non autorisée",
+        "404": "MCP_ENABLED=false",
+        "429": "Limite par usager atteinte (RATE_LIMITED)"
+      },
+      "json_rpc_errors": {
+        "-32700": "JSON invalide",
+        "-32600": "Requête invalide (jsonrpc absent, lot, id invalide)",
+        "-32601": "Méthode inconnue",
+        "-32602": "Outil inconnu ou arguments non objet",
+        "-32001": "Authentification requise (avec le 401)"
+      },
+      "tools": [
+        {"name": "list_calendars", "arguments": {}, "returns": "calendars[] : id, title, description, color, timezone, access (owner | shared_read | shared_write)"},
+        {"name": "list_events", "arguments": {"start": "requis", "end": "requis", "calendar_id": "optionnel"}, "returns": "events[] (occurrences) : event_id, calendar_id, title, start, end, all_day, location, recurring, occurrence_date, status ; 62 jours et 50 événements au plus (truncated)"},
+        {"name": "get_event", "arguments": {"calendar_id": "requis", "event_id": "requis"}, "returns": "event : title, description (2 000 caractères au plus), start, end, all_day, location, meeting_link, recurrence_rule, status, event_timezone"},
+        {"name": "search_events", "arguments": {"query": "requis, 2 caractères au moins", "start": "optionnel", "end": "optionnel"}, "returns": "events[] (séries) dont le titre ou le lieu contient le texte, 50 au plus"},
+        {"name": "get_freebusy", "arguments": {"start": "requis", "end": "requis"}, "returns": "busy[] : start, end, all_day, calendar_id ; événements transparents exclus"},
+        {"name": "list_tasks", "arguments": {"status": "optionnel (défaut : ni COMPLETED ni CANCELLED)", "due_after": "optionnel", "due_before": "optionnel", "search": "optionnel", "calendar_id": "optionnel", "project": "optionnel : none (défaut) | all | id de projet"}, "returns": "tasks[] : id, title, description, encrypted, due, status, priority, percent_complete, calendar_id, project_id, parent_id"},
+        {"name": "list_projects", "arguments": {}, "returns": "projects[] : id, name, open_tasks"}
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/mcp",
+      "description": "Non pris en charge (pas de flux SSE).",
+      "responses": {"405": "Allow: POST"}
+    },
+    {
+      "method": "DELETE",
+      "path": "/mcp",
+      "description": "Non pris en charge (pas de session).",
+      "responses": {"405": "Allow: POST"}
+    }
+  ]
+}

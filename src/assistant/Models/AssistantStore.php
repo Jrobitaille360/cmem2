@@ -2,6 +2,7 @@
 
 namespace Assistant\Models;
 
+use Assistant\Services\ActionLogger;
 use Database;
 use PDO;
 
@@ -12,7 +13,7 @@ use PDO;
  * Toute lecture/écriture est filtrée par user_id : un usager ne voit jamais les
  * conversations ni les actions d'un autre (404 côté contrôleur).
  */
-class AssistantStore
+class AssistantStore implements ActionLogger
 {
     /** Version du texte de consentement affiché par le client. */
     public const CONSENT_VERSION = '1';

@@ -30,7 +30,7 @@ class AssistantTools
     private const LIST_LIMIT = 50;
 
     private PDO $pdo;
-    private AssistantStore $store;
+    private ActionLogger $logger;
     private string $tz;
 
     /** @var array<int, array> actions effectuées ou proposées pendant ce message */
@@ -39,11 +39,11 @@ class AssistantTools
     public function __construct(
         private readonly int $userId,
         private readonly ?int $conversationId,
-        ?AssistantStore $store = null,
+        ?ActionLogger $logger = null,
         ?PDO $pdo = null
     ) {
         $this->pdo   = $pdo ?? Database::getInstance()->getConnection();
-        $this->store = $store ?? new AssistantStore($this->pdo);
+        $this->logger = $logger ?? new AssistantStore($this->pdo);
         $this->tz    = self::userTimezone($this->pdo, $userId);
     }
 
@@ -239,7 +239,7 @@ class AssistantTools
 
     private function record(string $tool, array $input, array $result, string $status): int
     {
-        $id = $this->store->logAction($this->userId, $this->conversationId, $tool, $input, $result, $status);
+        $id = $this->logger->logAction($this->userId, $this->conversationId, $tool, $input, $result, $status);
         $this->actions[] = [
             'id'     => $id,
             'tool'   => $tool,

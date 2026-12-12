@@ -133,7 +133,7 @@ La règle de base vient d'`AssistantTools` : l'identité vient toujours du jeton
 - **Révocation :** `POST /oauth/revoke` (RFC 7009) + `GET/DELETE /oauth/clients` pour la page « Applications connectées » de `cmem_web` (B11).
 - **Loi 25 :** consentement explicite (modèle `/assistant/consent`), cascade à la suppression de compte et export (B8).
 - **Réseau :** limite de débit par jeton sur `/mcp` (B7), par IP sur `/oauth/register` et `/oauth/token`. Restriction optionnelle de `/mcp` à `160.79.104.0/21`.
-- **Pas de JWT cmem2 côté Claude :** en dev seulement, `MCP_DEV_ALLOW_JWT=true` accepte un JWT ; `loader.php` refuse de démarrer si la variable est vraie avec `APP_ENV=production`.
+- **Pas de JWT cmem2 côté Claude :** en dev seulement, `MCP_DEV_ALLOW_JWT=true` accepte un JWT ; avec `APP_ENV=production` la variable est ignorée (seuls les jetons OAuth passent) et le plugin journalise une erreur au chargement.
 
 ## Phases
 

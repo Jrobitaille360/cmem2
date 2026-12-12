@@ -9,6 +9,15 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Serveur MCP pour Claude, phase 1 (tâche cmem #711, plan `docs/PLAN_mcp_cmemweb.md`) : nouveau plugin `src/mcp/` (`Mcp\`), `POST /mcp` en JSON-RPC 2.0 sans état (`initialize`, `ping`, `tools/list`, `tools/call` ; notifications → `202` ; `GET`/`DELETE` → `405` ; aucun `Mcp-Session-Id`). Sept outils en lecture : `list_calendars`, `list_events` (récurrences développées, 62 jours et 50 événements au plus), `get_event`, `search_events`, `get_freebusy` (événements transparents exclus), `list_tasks` (calendriers possédés + partagés ; tâches de projet avec `project=all` ou un id de projet) et `list_projects`. Dates en heure locale de l'usager, tâches chiffrées masquées, descriptions tronquées à 2 000 caractères. Sans jeton valide : `401` + `WWW-Authenticate: Bearer resource_metadata=…`. Accès : module `mcp` coché et activé (`403 MODULE_NOT_AVAILABLE`), limite de 120 requêtes/min par usager (`429`). Phase 1 : JWT cmem2 accepté seulement avec `MCP_DEV_ALLOW_JWT=true` hors production ; OAuth en phase 2. Nouvelles variables `.env` : `MCP_ENABLED`, `MCP_DEV_ALLOW_JWT`, `MCP_RATE_LIMIT_PER_MINUTE`, `MCP_ALLOWED_ORIGINS`. Docs `docs/docs-api/mcp/` (GUIDE + JSON), index `docs/entrypoints.md`. Tests `test_mcp.php`.
+- Clé de module `mcp` (`CmemModules::KEYS`, ENUM `module_key` de `tenant_modules` et `user_module_grants`) : migration `docs/20261212_module_mcp.sql`. Docs modules, access et core à jour.
+
+### Modifié
+
+- Module Assistant : la journalisation des outils passe par l'interface `Assistant\Services\ActionLogger` (implémentée par `AssistantStore`), pour que le serveur MCP puisse réutiliser `AssistantTools` avec son propre journal en phase 3. Aucun changement de comportement.
+
 ---
 
 ## [2.33.0] — 2026-12-12

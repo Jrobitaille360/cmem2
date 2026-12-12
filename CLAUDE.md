@@ -76,6 +76,7 @@ php private/tests/test_link_device_e2e.php
 php private/tests/test_links.php
 php private/tests/test_links_ged.php
 php private/tests/test_maintenance.php
+php private/tests/test_mcp.php
 php private/tests/test_modules.php
 php private/tests/test_notification_settings.php
 php private/tests/test_module_grants.php
@@ -162,6 +163,7 @@ src/<module>/
 | `src/pomo/` | `Pomo\` | Pomodoro PWA backend — support form, sessions/tasks/settings sync |
 | `src/puzzle/` | `Puzzle\` | Collaborative puzzle with pick/drop mechanics |
 | `src/access/` | `Access\` | Approval-based access: account status, invitations, module grants, resource caps, AI budget, `/v2/access/status` |
+| `src/mcp/` | `Mcp\` | MCP server for Claude — `POST /mcp` (stateless JSON-RPC, read tools over calendars owned + shared, recurrence-expanded events, calendar and project tasks), `mcp` module grant, per-user rate limit ; dev JWT only until OAuth (phase 2) |
 | `src/assistant/` | `Assistant\` | Claude chat assistant — `/assistant/*` (JSON/SSE chat, history, Loi 25 consent, task/reminder tools, PENDING delete confirmation), shared AI budget, per-user SMTP for reminder emails (`/assistant/smtp`) |
 | `src/traque/` | `Traque\` | Game plugin: combat, monsters, OSM biomes, achievements |
 | `src/webdevice/` | `WebDevice\` | Device registration (Android, web, Windows) — `/v2/devices/*`, device_token, pseudonym |
