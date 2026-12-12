@@ -38,6 +38,7 @@ php private/tests/test_signup_captcha.php
 php private/tests/test_auth_test_code.php
 php private/tests/test_booking.php
 php private/tests/test_calendars.php
+php private/tests/test_calendar_hidden.php
 php private/tests/test_captcha.php
 php private/tests/test_carte_ouverte.php
 php private/tests/test_carte_travaux.php

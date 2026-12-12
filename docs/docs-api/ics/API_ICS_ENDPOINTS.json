@@ -59,7 +59,24 @@
           "method": "GET",
           "path": "/calendars",
           "description": "Récupérer tous les calendriers de l'utilisateur",
-          "response": "Liste des calendriers avec métadonnées"
+          "response": "Liste des calendriers avec métadonnées. Chaque calendrier porte `hidden` (boolean, défaut false) : préférence d'affichage propre à l'usager courant (voir PUT /calendars/{id}/preferences). Un calendrier masqué reste listé ; c'est au client de le filtrer."
+        },
+        {
+          "method": "PUT",
+          "path": "/calendars/{id}/preferences",
+          "description": "Régler la préférence d'affichage de l'usager courant pour ce calendrier (PATCH accepté, même contrat). Ouvert à tout usager qui voit le calendrier (propriétaire, partage read/write, calendrier public) ; ne modifie ni le calendrier ni la préférence des autres usagers (directive #755).",
+          "params": {
+            "id": "integer (required) - ID du calendrier"
+          },
+          "body": {
+            "hidden": "boolean (required) - true = masquer ce calendrier pour moi, false = l'afficher. Accepte aussi 0/1 et \"true\"/\"false\""
+          },
+          "response": "{ calendar_id, hidden }",
+          "errors": {
+            "400": "hidden absent ou non booléen",
+            "401": "Non authentifié",
+            "404": "Calendrier inexistant, supprimé ou inaccessible pour cet usager"
+          }
         },
         {
           "method": "PUT",

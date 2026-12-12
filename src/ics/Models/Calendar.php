@@ -156,7 +156,8 @@ class Calendar extends BaseModel
                        WHEN cs.permission IS NOT NULL THEN CONCAT('shared_', cs.permission)
                        ELSE NULL
                    END as access_type,
-                   cs.permission as share_permission
+                   cs.permission as share_permission,
+                   COALESCE(MAX(cup.hidden), 0) as hidden
             FROM calendars c
             LEFT JOIN calendar_events ce ON c.id = ce.calendar_id AND ce.deleted_at IS NULL
             LEFT JOIN calendar_shares cs ON c.id = cs.calendar_id
@@ -168,6 +169,7 @@ class Calendar extends BaseModel
                         WHERE gm.user_id = ? AND gm.deleted_at IS NULL
                     )
                 )
+            LEFT JOIN calendar_user_prefs cup ON cup.calendar_id = c.id AND cup.user_id = ?
             WHERE (c.user_id = ? OR c.visibility = 'public' OR cs.id IS NOT NULL)
                 AND c.deleted_at IS NULL
                 AND c.id NOT IN (SELECT calendar_id FROM projects WHERE calendar_id IS NOT NULL)
@@ -175,9 +177,29 @@ class Calendar extends BaseModel
             ORDER BY c.user_id = ? DESC, c.created_at DESC
         ");
 
-        $stmt->execute([BASE_URL, $userId, $userId, $userId, $userId, $userId]);
-        
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->execute([BASE_URL, $userId, $userId, $userId, $userId, $userId, $userId]);
+
+        $calendars = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($calendars as &$calendar) {
+            $calendar['hidden'] = (bool)(int)$calendar['hidden'];
+        }
+        unset($calendar);
+
+        return $calendars;
+    }
+
+    /**
+     * Enregistre la préférence d'affichage d'un calendrier pour un usager (drapeau `hidden`).
+     * Ne touche pas la ligne `calendars` : la préférence est propre à l'usager.
+     */
+    public function setUserHidden(int $calendarId, int $userId, bool $hidden): void
+    {
+        $stmt = $this->getDb()->prepare("
+            INSERT INTO calendar_user_prefs (calendar_id, user_id, hidden)
+            VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE hidden = VALUES(hidden)
+        ");
+        $stmt->execute([$calendarId, $userId, $hidden ? 1 : 0]);
     }
     
     public function getByShareToken($shareToken): ?array

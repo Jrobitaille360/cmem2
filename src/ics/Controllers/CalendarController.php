@@ -121,6 +121,57 @@ class CalendarController
     }
 
     /**
+     * PUT|PATCH /calendars/{id}/preferences — préférence d'affichage propre à l'usager.
+     * Body : { "hidden": bool }. Ouvert à tout usager qui voit le calendrier
+     * (propriétaire, partage lecture/écriture, calendrier public) ; ne modifie
+     * pas le calendrier pour les autres.
+     */
+    public function setCalendarPreferences(int $calendarId, $userId): void
+    {
+        LoggingMiddleware::logEntry();
+        $input = Response::getRequestParams();
+
+        $hidden = null;
+        if (array_key_exists('hidden', $input)) {
+            $raw = $input['hidden'];
+            if (is_bool($raw)) {
+                $hidden = $raw;
+            } elseif (in_array($raw, [0, 1, '0', '1', 'true', 'false'], true)) {
+                $hidden = in_array($raw, [1, '1', 'true'], true);
+            }
+        }
+        if ($hidden === null) {
+            LoggingMiddleware::logExit(400);
+            Response::error('Données invalides', ['hidden' => 'Le champ hidden est requis et doit être un booléen'], 400);
+            return;
+        }
+
+        try {
+            $cal = new Calendar();
+            if (!$cal->getUserPermissionForCalendar($calendarId, $userId)) {
+                LoggingMiddleware::logExit(404);
+                Response::error('Calendrier non trouvé', null, 404);
+                return;
+            }
+
+            $cal->setUserHidden($calendarId, (int)$userId, $hidden);
+
+            LoggingMiddleware::logExit(200);
+            Response::success('Préférences du calendrier enregistrées', [
+                'calendar_id' => $calendarId,
+                'hidden'      => $hidden,
+            ]);
+        } catch (\Exception $e) {
+            LogService::error("Erreur lors de l'enregistrement des préférences du calendrier", [
+                'calendar_id' => $calendarId,
+                'exception'   => $e->getMessage()
+            ]);
+            LoggingMiddleware::logExit(500);
+            Response::error('Erreur lors de l\'enregistrement des préférences du calendrier', null, 500);
+        }
+    }
+
+    /**
      * Récupère les événements d'un calendrier spécifique.
      * SI expand_multi_jour est true, les événements multi-jours sont développés en occurrences journalières.
      * si expand_recurrence est true, les événements récurrents sont développés en occurrences.

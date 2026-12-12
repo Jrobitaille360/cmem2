@@ -117,6 +117,7 @@ Auth   : Basic  (email + mot de passe) ou Bearer JWT
 | GET | `/calendars` | Lister ses calendriers |
 | GET | `/calendars/{id}` | Détails |
 | PUT | `/calendars/{id}` | Modifier |
+| PUT / PATCH | `/calendars/{id}/preferences` | Préférence d'affichage propre à l'usager (`hidden`) |
 | DELETE | `/calendars/{id}` | Soft delete |
 | DELETE | `/calendars/{id}/hard` | Suppression définitive |
 | GET | `/calendars/{id}/ics` | Export ICS (authentifié) |
@@ -139,6 +140,25 @@ Auth   : Basic  (email + mot de passe) ou Bearer JWT
   "max_members": 100
 }
 ```
+
+### Visibilité par usager — `hidden`
+
+Chaque calendrier renvoyé par `GET /calendars` porte `hidden` (booléen, `false` par
+défaut). C'est une préférence **de l'usager courant** : sur un calendrier partagé,
+chacun choisit ce qu'il voit, sans effet sur les autres ni sur le calendrier lui-même.
+Un calendrier masqué reste dans la liste ; c'est au client de le filtrer (onglet
+Calendrier de cmem_web, sélecteur de calendrier de Pomodoro…).
+
+```http
+PUT /calendars/3/preferences
+{ "hidden": true }
+
+→ 200 { "data": { "calendar_id": 3, "hidden": true } }
+```
+
+- `PATCH` accepté, même contrat.
+- Ouvert au propriétaire, aux partages `read`/`write` et aux calendriers publics.
+- `400` si `hidden` est absent ou non booléen ; `404` si le calendrier est inaccessible.
 
 ### POST /calendars/{id}/ics/import
 
