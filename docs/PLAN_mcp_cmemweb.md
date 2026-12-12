@@ -36,7 +36,7 @@ Constats qui modifient le plan initial ; chacun est repris dans les phases.
 | B10 | RFC 9728 : un client essaie d'abord `/.well-known/oauth-protected-resource/mcp` (suffixe du chemin). | Servir les deux chemins ; vérifier sur dev que le dossier cPanel `.well-known/` (AutoSSL) n'intercepte pas la réécriture. |
 | B11 | La page « Applications connectées » vit dans le dépôt `cmem_web`. | Endpoints `GET /oauth/clients` et `DELETE /oauth/clients/{id}` ici ; page côté client via **directive** vers `cmem_web` (projet #8). |
 | B12 | Règle « pas de tests contre la prod ». | Essais Claude Duet sur `dev-cmem2` ; en prod seulement une vérification de connexion après déploiement. |
-| B13 | Migrations : piège FK signed/unsigned (errno 150). | `user_id` des tables OAuth en `INT UNSIGNED` aligné sur `users.id`. |
+| B13 | Migrations : piège FK signed/unsigned (errno 150). | `user_id` des tables OAuth en `int(11)` **signé**, aligné sur `users.id` (vérifié dans le build v2.33.0). |
 
 ## Architecture
 
@@ -74,7 +74,7 @@ Points imposés par Claude ([source](https://claude.com/docs/connectors/building
 - **Métadonnées de ressource (RFC 9728) :** `resource` égal à l'URL exacte saisie dans Claude (`https://cmem2.journauxdebord.com/mcp`), `authorization_servers` avec cmem2 en premier, `scopes_supported`. Servi aussi au chemin suffixé `/mcp` (B10). Les URL sont construites depuis `APP_URL` pour que dev et prod répondent chacun pour eux-mêmes.
 - **Métadonnées du serveur d'autorisation (RFC 8414)** à `/.well-known/oauth-authorization-server` : `authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `code_challenge_methods_supported: ["S256"]`, `scopes_supported` avec `offline_access`.
 - **Enregistrement des clients :** DCR (RFC 7591) à `POST /oauth/register`, corps JSON, limité en débit par IP. CIMD reste pour la phase 4.
-- **URL de retour :** accepter exactement `https://claude.ai/api/mcp/auth_callback`, plus `http://localhost/callback` et `http://127.0.0.1/callback` sur n'importe quel port pour Claude Code. Refuser toute autre adresse à l'enregistrement.
+- **URL de retour :** accepter exactement `https://claude.ai/api/mcp/auth_callback`, plus `http://localhost` et `http://127.0.0.1` sur n'importe quel port et chemin (Claude Code : `/callback` ; MCP Inspector : `/oauth/callback`). Refuser toute autre adresse à l'enregistrement.
 - **Jeton :** `POST /oauth/token` lit `application/x-www-form-urlencoded`, vérifie le PKCE S256, fait tourner le jeton de rafraîchissement à chaque usage (réutilisation d'un ancien = révocation de toute la famille) et répond `invalid_grant` quand il n'est plus valide.
 - **Délais :** 10 secondes pour la découverte, l'enregistrement et le jeton ; 30 secondes pour un rafraîchissement.
 
@@ -90,7 +90,7 @@ Déroulement de la connexion :
 
 Jetons : chaînes aléatoires opaques, stockées hachées (SHA-256), liées au client, à l'usager, aux droits et à l'URL de la ressource. Droits : `calendar.read`, `calendar.write`, `tasks.read`, `tasks.write`, `offline_access`.
 
-Nouvelles tables dans `docs/AAAAMMJJ_mcp_oauth.sql` : `oauth_clients`, `oauth_auth_codes`, `oauth_tokens`, `mcp_audit` (B13 pour les types de FK). La vérification du statut du compte (`ACCOUNT_PENDING`, `ACCOUNT_SUSPENDED`) et du grant `mcp` s'applique à `/oauth/authorize` et à chaque appel `/mcp`.
+Nouvelles tables dans `docs/20261212_mcp_oauth.sql` : `oauth_clients`, `oauth_auth_codes`, `oauth_tokens`, `mcp_audit` (B13 pour les types de FK). La vérification du statut du compte (`ACCOUNT_PENDING`, `ACCOUNT_SUSPENDED`) et du grant `mcp` s'applique à `/oauth/authorize` et à chaque appel `/mcp`.
 
 ## Outils MCP
 

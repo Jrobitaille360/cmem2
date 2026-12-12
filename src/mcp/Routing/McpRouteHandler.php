@@ -10,6 +10,8 @@ use AuthGroups\Services\JwtService;
 use AuthGroups\Services\RateLimitService;
 use AuthGroups\Utils\Response;
 use Database;
+use AuthGroups\Models\User;
+use Mcp\Models\OAuthStore;
 use Mcp\Services\McpConfig;
 use Mcp\Services\McpServer;
 
@@ -24,8 +26,8 @@ use Mcp\Services\McpServer;
  * module `mcp` coché et activé (403 MODULE_NOT_AVAILABLE) → débit par usager (429) →
  * version de protocole annoncée (400).
  *
- * Phase 1 : seul un JWT cmem2 est accepté, et seulement si MCP_DEV_ALLOW_JWT=true hors
- * production. Les jetons OAuth arrivent en phase 2 (#718).
+ * Jetons acceptés : jeton d'accès OAuth (préfixe cmo_at_, phase 2 #718, scopes du jeton),
+ * ou JWT cmem2 si MCP_DEV_ALLOW_JWT=true hors production (tous les scopes de lecture).
  */
 class McpRouteHandler extends BaseRouteHandler
 {
@@ -60,10 +62,11 @@ class McpRouteHandler extends BaseRouteHandler
             return;
         }
 
-        $userId = $this->authenticate();
-        if ($userId === null) {
+        $auth = $this->authenticate();
+        if ($auth === null) {
             return;
         }
+        [$userId, $scopes] = $auth;
 
         if (!$this->moduleAvailable($userId)) {
             $this->send(403, McpServer::error(null, McpServer::INVALID_REQUEST,
@@ -86,21 +89,46 @@ class McpRouteHandler extends BaseRouteHandler
             return;
         }
 
-        [$code, $message] = (new McpServer($userId))->handle((string) file_get_contents('php://input'));
+        [$code, $message] = (new McpServer($userId, $scopes))->handle((string) file_get_contents('php://input'));
         $this->send($code, $message);
     }
 
-    /** Usager authentifié, ou null (réponse déjà envoyée). */
-    private function authenticate(): ?int
+    /** [usager, scopes] authentifié, ou null (réponse déjà envoyée). */
+    private function authenticate(): ?array
     {
         $token = $this->bearerToken();
+        if ($token !== null && str_starts_with($token, McpConfig::ACCESS_PREFIX)) {
+            return $this->authenticateOAuth($token);
+        }
         if ($token === null || !McpConfig::devJwtAllowed() || !JwtService::validate($token)) {
             $this->unauthorized();
             return null;
         }
         // Jeton valide : statut du compte (pending / suspended → 403) et compte supprimé.
         $user = $this->authService?->authenticate();
-        return $user ? (int) $user['user_id'] : null;
+        return $user ? [(int) $user['user_id'], McpConfig::READ_SCOPES] : null;
+    }
+
+    /** Jeton d'accès OAuth : actif, émis pour cette ressource, compte encore accessible. */
+    private function authenticateOAuth(string $token): ?array
+    {
+        $row = (new OAuthStore())->findActiveAccessToken($token);
+        if (!$row || ($row['resource'] !== null && $row['resource'] !== McpConfig::resourceUrl())) {
+            $this->unauthorized();
+            return null;
+        }
+        $user = (new User())->findById((int) $row['user_id']);
+        if (!$user || !empty($user['deleted_at'])) {
+            $this->unauthorized();
+            return null;
+        }
+        $status = $user['access_status'] ?? 'approved';
+        if ($status !== 'approved') {
+            $code = $status === 'suspended' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_PENDING';
+            $this->send(403, McpServer::error(null, McpServer::INVALID_REQUEST, 'Compte non accessible.', ['code' => $code]));
+            return null;
+        }
+        return [(int) $row['user_id'], explode(' ', (string) $row['scope'])];
     }
 
     private function unauthorized(): void

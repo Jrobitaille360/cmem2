@@ -28,6 +28,17 @@ class McpTools
     public const MAX_RANGE_DAYS  = 62;
     public const DESCRIPTION_MAX = 2000;
 
+    /** Scope requis par outil (un jeton sans ce scope ne voit pas l'outil). */
+    public const TOOL_SCOPES = [
+        'list_calendars' => 'calendar.read',
+        'list_events'    => 'calendar.read',
+        'get_event'      => 'calendar.read',
+        'search_events'  => 'calendar.read',
+        'get_freebusy'   => 'calendar.read',
+        'list_tasks'     => 'tasks.read',
+        'list_projects'  => 'tasks.read',
+    ];
+
     private PDO $pdo;
     private string $tz;
     /** @var array<int, array>|null calendriers visibles, indexés par id */
@@ -43,7 +54,17 @@ class McpTools
     // Définitions
     // ------------------------------------------------------------------
 
-    public static function definitions(): array
+    /** @param string[]|null $scopes null = tous les outils */
+    public static function definitions(?array $scopes = null): array
+    {
+        $all = self::allDefinitions();
+        if ($scopes === null) {
+            return $all;
+        }
+        return array_values(array_filter($all, fn($d) => in_array(self::TOOL_SCOPES[$d['name']] ?? '', $scopes, true)));
+    }
+
+    private static function allDefinitions(): array
     {
         $localDate = "Heure locale de l'usager, format YYYY-MM-DDTHH:MM (ou YYYY-MM-DD pour une journée entière).";
         $read      = fn(string $title) => ['title' => $title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
@@ -138,9 +159,9 @@ class McpTools
         ];
     }
 
-    public static function names(): array
+    public static function names(?array $scopes = null): array
     {
-        return array_column(self::definitions(), 'name');
+        return array_column(self::definitions($scopes), 'name');
     }
 
     // ------------------------------------------------------------------

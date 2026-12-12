@@ -10,6 +10,7 @@
  *   - OTP expirés ou déjà utilisés      (otp_codes)
  *   - Tokens JWT blacklistés expirés    (jwt_blacklist)
  *   - Tentatives de login périmées      (login_attempts)
+ *   - OAuth du serveur MCP              (oauth_auth_codes, oauth_tokens, oauth_clients, mcp_audit)
  */
 
 // Sécurité : refuser l'exécution depuis le web
@@ -51,6 +52,18 @@ try {
     $results['login_attempts'] = "OK — {$deleted} supprimé(s)";
 } catch (\Throwable $e) {
     $results['login_attempts'] = 'ERREUR : ' . $e->getMessage();
+}
+
+// 4. OAuth du serveur MCP : codes et jetons expirés ou révoqués, clients orphelins, audit
+try {
+    if (class_exists(\Mcp\Models\OAuthStore::class)) {
+        $purged = \Mcp\Models\OAuthStore::purgeExpired();
+        $results['mcp_oauth'] = 'OK — ' . json_encode($purged);
+    } else {
+        $results['mcp_oauth'] = 'ignoré (plugin mcp absent)';
+    }
+} catch (\Throwable $e) {
+    $results['mcp_oauth'] = 'ERREUR : ' . $e->getMessage();
 }
 
 // Rapport

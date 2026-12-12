@@ -12,9 +12,18 @@
     },
     "routes": {
         "prefix": "/mcp",
-        "public_routes": [],
+        "public_routes": [
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-authorization-server",
+            "/oauth/register",
+            "/oauth/authorize",
+            "/oauth/token",
+            "/oauth/revoke"
+        ],
         "auth_routes": [
-            "/mcp"
+            "/mcp",
+            "/oauth/clients",
+            "/oauth/clients/{client_id}"
         ]
     }
 }

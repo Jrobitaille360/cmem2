@@ -2,7 +2,7 @@
 
 Serveur [Model Context Protocol](https://modelcontextprotocol.io) de cmem2 : il permet à Claude de lire l'agenda, les tâches et les projets d'un usager Cmemweb. Plan : `docs/PLAN_mcp_cmemweb.md` (tâche racine cmem #703).
 
-> **Phase 1 (lecture, JWT de dev).** Le serveur n'accepte pour l'instant qu'un JWT cmem2, et seulement hors production (`MCP_DEV_ALLOW_JWT=true`). La connexion de Claude par OAuth 2.1 arrive en phase 2 ; l'écriture en phase 3.
+> **État : lecture seule.** Claude se connecte par OAuth 2.1 (phase 2). L'écriture (agenda, tâches) arrive en phase 3, par une seconde autorisation. En dev, un JWT cmem2 est aussi accepté (`MCP_DEV_ALLOW_JWT=true`, ignoré en production).
 
 ## Adresse et transport
 
@@ -17,7 +17,7 @@ Serveur [Model Context Protocol](https://modelcontextprotocol.io) de cmem2 : il 
 | Condition | Sinon |
 | - | - |
 | `MCP_ENABLED=true` sur le serveur | `404` |
-| `Authorization: Bearer <jeton>` valide | `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"` |
+| `Authorization: Bearer <jeton>` valide : jeton d'accès OAuth (`cmo_at_…`) actif et émis pour cette ressource, ou JWT de dev | `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"` |
 | Compte approuvé | `403` `ACCOUNT_PENDING` / `ACCOUNT_SUSPENDED` |
 | Module `mcp` coché (`user_module_grants`) **et** activé (`PATCH /modules/mcp {"app_id": "cmemweb", "enabled": true}`) | `403`, `error.data.code` = `MODULE_NOT_AVAILABLE` |
 | 120 requêtes par minute et par usager au plus (`MCP_RATE_LIMIT_PER_MINUTE`) | `429` + `Retry-After: 60`, `error.data.code` = `RATE_LIMITED` |
@@ -31,10 +31,10 @@ La limite de débit est comptée par usager, pas par IP : tout le trafic de Clau
 | - | - |
 | `initialize` | `protocolVersion`, `capabilities.tools`, `serverInfo` (`cmemweb`), `instructions` |
 | `ping` | `{}` |
-| `tools/list` | Les sept outils ci-dessous, avec `inputSchema` et `annotations` (`readOnlyHint: true`) |
+| `tools/list` | Les outils permis par les scopes du jeton (sept avec `calendar.read` + `tasks.read`), avec `inputSchema` et `annotations` (`readOnlyHint: true`) |
 | `tools/call` | `content` (texte : le JSON du résultat), `structuredContent` (objet), `isError` |
 
-Erreurs JSON-RPC : `-32700` JSON invalide, `-32600` requête invalide (sans `jsonrpc: "2.0"`, lot, `id` invalide), `-32601` méthode inconnue, `-32602` outil inconnu ou `arguments` qui n'est pas un objet. Une erreur pendant l'exécution d'un outil (date invalide, élément introuvable) revient en résultat `isError: true` avec un message en français, pour que Claude puisse corriger son appel.
+Erreurs JSON-RPC : `-32700` JSON invalide, `-32600` requête invalide (sans `jsonrpc: "2.0"`, lot, `id` invalide), `-32601` méthode inconnue, `-32602` outil inconnu, hors des scopes du jeton, ou `arguments` qui n'est pas un objet. Une erreur pendant l'exécution d'un outil (date invalide, élément introuvable) revient en résultat `isError: true` avec un message en français, pour que Claude puisse corriger son appel.
 
 ## Outils (lecture)
 
@@ -58,6 +58,41 @@ Dates : heure locale de l'usager (`users.timezone`), format `YYYY-MM-DDTHH:MM`, 
 
 Sans `status`, les tâches `COMPLETED` et `CANCELLED` sont exclues.
 
+## Connexion OAuth 2.1 (Claude)
+
+Dans Claude : Paramètres > Connecteurs > Ajouter un connecteur personnalisé, URL `https://cmem2.journauxdebord.com/mcp` (dev : `https://dev-cmem2.journauxdebord.com/mcp`). Claude fait le reste :
+
+1. `POST /mcp` sans jeton → `401` et l'adresse des métadonnées.
+2. `GET /.well-known/oauth-protected-resource` (aussi servi à `…/oauth-protected-resource/mcp`, RFC 9728) puis `GET /.well-known/oauth-authorization-server` (RFC 8414).
+3. `POST /oauth/register` (DCR, RFC 7591).
+4. `GET /oauth/authorize` dans le navigateur de l'usager : connexion par code courriel (OTP), puis écran de consentement.
+5. `POST /oauth/token` : code + `code_verifier` (PKCE S256) → jeton d'accès (1 h) et jeton de rafraîchissement (30 jours).
+6. Chaque `POST /mcp` porte `Authorization: Bearer <jeton d'accès>`.
+
+| Endpoint | Rôle |
+| - | - |
+| `GET /.well-known/oauth-protected-resource[/mcp]` | `resource` (URL de `/mcp`), `authorization_servers`, `scopes_supported` |
+| `GET /.well-known/oauth-authorization-server` | `issuer`, endpoints, `code_challenge_methods_supported: ["S256"]`, grants, méthodes d'authentification du client |
+| `POST /oauth/register` | Corps JSON. `redirect_uris` limitées à `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback` (`MCP_OAUTH_REDIRECT_URIS`) et `http://localhost` / `http://127.0.0.1` sur tout port et tout chemin (Claude Code, MCP Inspector). `token_endpoint_auth_method` : `none` (défaut), `client_secret_post` ou `client_secret_basic` (secret renvoyé une seule fois). `201` ; `400 invalid_redirect_uri` / `invalid_client_metadata` ; `429` au-delà de `MCP_OAUTH_REGISTER_PER_HOUR` par IP |
+| `GET /oauth/authorize` | Page HTML servie par cmem2. Client ou `redirect_uri` invalide : page d'erreur `400`, sans redirection. Autres erreurs : redirection avec `error` (`unsupported_response_type`, `invalid_request` si PKCE S256 absent, `invalid_scope`, `invalid_target` si `resource` n'est pas l'URL de `/mcp`) et `state` |
+| `POST /oauth/authorize` | Formulaire de la page : paramètres de la demande, `session_token` (JWT obtenu par `/auth/verify-code`), `decision` (`allow` / `deny`). Refus → `error=access_denied`. Compte non approuvé ou module `mcp` non coché → page `403`, aucun code. Accord → active le module `mcp` et redirige avec `code`, `state` et `iss` (RFC 9207) |
+| `POST /oauth/token` | `application/x-www-form-urlencoded`. `authorization_code` : `code`, `redirect_uri`, `code_verifier`, `client_id` (ou authentification du client). `refresh_token` : rotation à chaque usage. Réponse `access_token`, `token_type: Bearer`, `expires_in: 3600`, `refresh_token`, `scope`, `Cache-Control: no-store`. Erreurs `invalid_grant`, `invalid_client` (`401`), `unsupported_grant_type`, `invalid_scope`, `invalid_target` |
+| `POST /oauth/revoke` | RFC 7009 : `token`, `token_type_hint`, client. Toujours `200`. Un jeton de rafraîchissement révoque toute sa famille |
+| `GET /oauth/clients` | JWT de l'usager. Applications connectées : `client_id`, `client_name`, `scopes`, `connected_at`, `last_used_at` |
+| `DELETE /oauth/clients/{client_id}` | JWT de l'usager. Révoque tous ses jetons pour ce client ; `404` si aucun jeton actif |
+
+Scopes : `calendar.read` (5 outils d'agenda), `tasks.read` (`list_tasks`, `list_projects`), `offline_access`. Sans `scope`, tous sont accordés. Les scopes d'écriture n'existent pas encore (décision C2 : seconde autorisation en phase 3).
+
+Sécurité des jetons :
+
+- jetons opaques ; seule leur empreinte SHA-256 est stockée ;
+- code d'autorisation : usage unique, 10 minutes ; le rejouer révoque les jetons déjà émis avec lui ;
+- rafraîchissement rotatif : réutiliser un ancien jeton révoque toute la famille (vol présumé) ;
+- compte supprimé, suspendu ou sans module `mcp` : jetons refusés au prochain appel ou rafraîchissement ;
+- le JWT de 15 jours de cmem2 n'est jamais remis à Claude : il sert seulement à la page de consentement, dans le navigateur de l'usager.
+
+Données (Loi 25) : l'export du compte (`GET /users/me/export`) contient les sections `oauth_tokens` (sans empreintes) et `mcp_audit`. La suppression du compte efface codes, jetons et journal (cascade). Le cron `src/cron/cleanup.php` purge chaque jour les codes et jetons expirés ou révoqués depuis plus d'un jour, les clients inutilisés depuis 30 jours et le journal au-delà de `MCP_AUDIT_RETENTION_DAYS`.
+
 ## Ce que Claude voit
 
 - **Calendriers :** ceux de l'usager et ceux partagés avec lui (directement ou par un groupe). Jamais les calendriers publics d'autres usagers, ni les calendriers cachés des projets.
@@ -73,6 +108,10 @@ Sans `status`, les tâches `COMPLETED` et `CANCELLED` sont exclues.
 | `MCP_DEV_ALLOW_JWT` | `false` | Accepte un JWT cmem2 sur `/mcp`. Ignoré quand `APP_ENV=production` |
 | `MCP_RATE_LIMIT_PER_MINUTE` | `120` | Requêtes par usager et par minute |
 | `MCP_ALLOWED_ORIGINS` | `https://claude.ai,https://claude.com` | Origines navigateur admises en plus de `ALLOWED_ORIGINS` |
+| `MCP_OAUTH_REDIRECT_URIS` | `https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback` | URL de retour exactes admises à l'enregistrement (en plus du loopback `http://localhost` / `127.0.0.1`) |
+| `MCP_OAUTH_REGISTER_PER_HOUR` | `100` | Enregistrements DCR par IP et par heure |
+| `MCP_OAUTH_TOKEN_PER_MINUTE` | `300` | Appels `/oauth/token` par IP et par minute |
+| `MCP_AUDIT_RETENTION_DAYS` | `365` | Rétention du journal `mcp_audit` |
 
 ## Essai local
 
@@ -81,7 +120,7 @@ composer serve
 npx @modelcontextprotocol/inspector
 ```
 
-Dans l'Inspector : transport « Streamable HTTP », URL `http://localhost:8080/mcp`, en-tête `Authorization: Bearer <JWT de dev>`.
+Dans l'Inspector : transport « Streamable HTTP », URL `http://localhost:8080/mcp`. Soit en-tête `Authorization: Bearer <JWT de dev>`, soit le parcours OAuth de l'Inspector (bouton « Open Auth Settings »).
 
 Exemple brut :
 

@@ -59,7 +59,69 @@ final class McpConfig
     /** URL des métadonnées de ressource protégée (RFC 9728), annoncée dans le 401. */
     public static function resourceMetadataUrl(): string
     {
-        $base = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
-        return $base . '/.well-known/oauth-protected-resource';
+        return self::issuer() . '/.well-known/oauth-protected-resource';
+    }
+
+    // ------------------------------------------------------------------
+    // OAuth 2.1 (phase 2)
+    // ------------------------------------------------------------------
+
+    /** Scopes de lecture (C2 : l'écriture viendra par une seconde autorisation, phase 3). */
+    public const READ_SCOPES = ['calendar.read', 'tasks.read'];
+
+    public const OFFLINE_SCOPE = 'offline_access';
+
+    public const CODE_TTL_SECONDS    = 600;
+    public const ACCESS_TTL_SECONDS  = 3600;
+    public const REFRESH_TTL_SECONDS = 2592000; // 30 jours
+
+    /** Préfixes des jetons opaques (seule leur empreinte SHA-256 est stockée). */
+    public const ACCESS_PREFIX  = 'cmo_at_';
+    public const REFRESH_PREFIX = 'cmo_rt_';
+
+    /** @return string[] */
+    public static function supportedScopes(): array
+    {
+        return array_merge(self::READ_SCOPES, [self::OFFLINE_SCOPE]);
+    }
+
+    /** Émetteur (RFC 8414) = BASE_URL, sans barre finale : dev et prod répondent chacun pour eux. */
+    public static function issuer(): string
+    {
+        return defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
+    }
+
+    /** Ressource protégée = URL exacte saisie dans Claude. */
+    public static function resourceUrl(): string
+    {
+        return self::issuer() . '/mcp';
+    }
+
+    /** URL de retour exactes admises à l'enregistrement (en plus du loopback http). */
+    public static function allowedRedirectUris(): array
+    {
+        $raw = (string) ($_ENV['MCP_OAUTH_REDIRECT_URIS'] ?? 'https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback');
+        return array_values(array_filter(array_map('trim', explode(',', $raw))));
+    }
+
+    /** Enregistrements DCR par IP et par heure. */
+    public static function registerPerHour(): int
+    {
+        $v = (int) ($_ENV['MCP_OAUTH_REGISTER_PER_HOUR'] ?? 100);
+        return $v > 0 ? $v : 100;
+    }
+
+    /** Appels /oauth/token par IP et par minute (Claude sort de quelques adresses partagées). */
+    public static function tokenPerMinute(): int
+    {
+        $v = (int) ($_ENV['MCP_OAUTH_TOKEN_PER_MINUTE'] ?? 300);
+        return $v > 0 ? $v : 300;
+    }
+
+    /** Rétention du journal mcp_audit, en jours. */
+    public static function auditRetentionDays(): int
+    {
+        $v = (int) ($_ENV['MCP_AUDIT_RETENTION_DAYS'] ?? 365);
+        return $v > 0 ? $v : 365;
     }
 }

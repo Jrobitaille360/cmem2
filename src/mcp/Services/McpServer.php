@@ -16,7 +16,8 @@ class McpServer
     public const METHOD_NOT_FOUND = -32601;
     public const INVALID_PARAMS   = -32602;
 
-    public function __construct(private readonly int $userId)
+    /** @param string[] $scopes scopes accordés (filtrent tools/list et tools/call) */
+    public function __construct(private readonly int $userId, private readonly array $scopes = McpConfig::READ_SCOPES)
     {
     }
 
@@ -57,7 +58,7 @@ class McpServer
         return match ($msg['method']) {
             'initialize' => [200, self::result($id, $this->initialize($params))],
             'ping'       => [200, self::result($id, new \stdClass())],
-            'tools/list' => [200, self::result($id, ['tools' => McpTools::definitions()])],
+            'tools/list' => [200, self::result($id, ['tools' => McpTools::definitions($this->scopes)])],
             'tools/call' => [200, $this->callTool($id, $params)],
             default      => [200, self::error($id, self::METHOD_NOT_FOUND, "Méthode inconnue : {$msg['method']}")],
         };
@@ -85,7 +86,7 @@ class McpServer
     private function callTool(int|string $id, array $params): array
     {
         $name = $params['name'] ?? null;
-        if (!is_string($name) || !in_array($name, McpTools::names(), true)) {
+        if (!is_string($name) || !in_array($name, McpTools::names($this->scopes), true)) {
             return self::error($id, self::INVALID_PARAMS, 'Outil inconnu : ' . (is_string($name) ? $name : '(absent)'));
         }
         $args = $params['arguments'] ?? [];

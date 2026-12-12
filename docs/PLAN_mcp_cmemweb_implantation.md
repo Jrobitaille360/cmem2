@@ -47,5 +47,32 @@ Suivi de réalisation de [PLAN_mcp_cmemweb.md](PLAN_mcp_cmemweb.md). Heures en h
 
 ### 1.6 Reste à faire pour clore la phase
 
-- [x] Suite complète verte sur dev : 4402/4402 (2026-12-12 10:20).
+- [x] Suite complète verte sur dev : 4402/4402 (2026-12-12 10:00).
 - [ ] Essai MCP Inspector en local (manuel : `npx @modelcontextprotocol/inspector`, JWT de dev).
+
+## Phase 2 — OAuth 2.1 (#718)
+
+### 2.1 Critères, migration, tests en échec
+
+- **Début :** 2026-12-12 09:57
+- **Fin :** 2026-12-12 10:02
+- **Résultat :** 10 critères, `private/tests/test_mcp_oauth.php` (69 vérifications), échecs pour la bonne raison (404). Migration `docs/20261212_mcp_oauth.sql` (4 tables, `user_id` en `int(11)` signé — B13 corrigé dans le plan) appliquée sur la base **dev** après confirmation (#719).
+
+### 2.2 Code
+
+- **Début :** 2026-12-12 10:02
+- **Fin :** 2026-12-12 10:06
+- **Résultat :** `Mcp\Models\OAuthStore`, `Mcp\Controllers\OAuthController`, `Mcp\Views\AuthorizePage` (script statique autorisé par empreinte CSP), `Mcp\Routing\OAuthRouteHandler` ; `/mcp` accepte les jetons `cmo_at_…` et filtre les outils par scope ; export du compte et purge `cleanup.php` (#720 à #725).
+- **Écarts au plan :** URL de retour loopback admises sur tout chemin (l'Inspector MCP utilise `/oauth/callback`) ; `https://claude.com/api/mcp/auth_callback` admise en plus de claude.ai ; l'accord sur la page de consentement active le module `mcp` (le grant reste décidé par l'admin).
+
+### 2.3 Boucle de tests
+
+- **Début :** 2026-12-12 10:06
+- **Fin :** 2026-12-12 10:10
+- **Résultat :** itération 1 : `test_mcp_oauth.php` 69/69 en local, empreinte CSP vérifiée contre la page servie. Déploiement dev : découverte servie sous cPanel sans interception du dossier `.well-known` (B10), `test_mcp_oauth` 69/69, `test_mcp` 78/78, `test_account_deletion` 43/43, `test_user_export` 46/46.
+
+### 2.4 Reste à faire pour clore la phase
+
+- [ ] Suite complète verte sur dev.
+- [ ] Essai Claude Duet sur `https://dev-cmem2.journauxdebord.com/mcp` (manuel, #726) : « Qu'est-ce que j'ai demain ? ».
+- [ ] Prod (release) : migrations `20261212_module_mcp.sql` + `20261212_mcp_oauth.sql`, `MCP_ENABLED=true` dans `.env.prod`, vérification de connexion seulement (B12).
