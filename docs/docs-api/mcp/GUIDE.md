@@ -2,7 +2,7 @@
 
 Serveur [Model Context Protocol](https://modelcontextprotocol.io) de cmem2 : il permet à Claude de lire l'agenda, les tâches et les projets d'un usager Cmemweb. Plan : `docs/PLAN_mcp_cmemweb.md` (tâche racine cmem #703).
 
-> **État : lecture et écriture.** Claude se connecte par OAuth 2.1 (phase 2). L'écriture des événements et des tâches de calendrier (phase 3) n'est accordée que si l'usager coche la case « Modifications » de la page de consentement. Les tâches de projet restent en lecture (phase 4). En dev, un JWT cmem2 est aussi accepté, en lecture seule (`MCP_DEV_ALLOW_JWT=true`, ignoré en production).
+> **État : lecture et écriture.** Claude se connecte par OAuth 2.1 (phase 2). L'écriture des événements et des tâches (phase 3), y compris les tâches de projet (phase 4), n'est accordée que si l'usager coche la case « Modifications » de la page de consentement. En dev, un JWT cmem2 est aussi accepté, en lecture seule (`MCP_DEV_ALLOW_JWT=true`, ignoré en production).
 
 ## Adresse et transport
 
@@ -67,9 +67,9 @@ Visibles seulement avec le scope correspondant (`calendar.write`, `tasks.write`)
 | `create_event` | `title`, `start`, `end?`, `duration_minutes?` (60 par défaut), `all_day?`, `calendar_id?`, `description?`, `location?`, `recurrence_rule?`, `notifications?` | `event` (même forme que `get_event`) |
 | `update_event` | `calendar_id`, `event_id`, `title?`, `start?`, `end?`, `description?`, `location?`, `recurrence_rule?`, `notifications?` | `event` mis à jour |
 | `delete_event` | `calendar_id`, `event_id` | `deleted`, `event_id`, `calendar_id` |
-| `create_task` | `title`, `due?`, `description?`, `priority?` (0 à 9), `calendar_id?`, `notifications?` | `task` (même forme que `list_tasks`, plus `notifications`) |
-| `update_task` | `task_id`, `title?`, `due?`, `status?`, `priority?`, `description?`, `notifications?` | `task` mise à jour |
-| `delete_task` | `task_id` | `deleted`, `task_id`, `calendar_id` |
+| `create_task` | `title`, `due?`, `description?`, `priority?` (0 à 9), `notifications?`, et `calendar_id?` ou `project_id?` (+ `parent_id?`, `depends_on?`) | `task` (même forme que `list_tasks`, plus `notifications` ; tâche de projet : `depends_on`) |
+| `update_task` | `task_id`, `title?`, `due?`, `status?`, `priority?`, `percent_complete?` (0 à 100), `description?`, `notifications?` ; tâche de projet : `parent_id?` (`null` = retirer), `depends_on?` | `task` mise à jour |
+| `delete_task` | `task_id` | `deleted`, `task_id`, `calendar_id` (ou `project_id`) |
 
 Règles :
 
@@ -78,10 +78,11 @@ Règles :
 - **Récurrence :** `recurrence_rule` validée (RRULE RFC 5545). `update_event` et `delete_event` portent sur toute la série.
 - **Rappels (`notifications`) :** liste `[{type: EMAIL|DISPLAY, minutes_before}]`, mêmes règles que l'API ; `[]` = aucun rappel.
 - **Effacer un champ :** chaîne vide pour `description`, `location`, `recurrence_rule` (`update_event`).
-- **Tâches refusées :** tâches de projet (phase 4), tâches chiffrées (`enc_alg`, toute écriture, suppression comprise), calendrier partagé en lecture.
-- **Quota :** `create_task` respecte `max_tasks`.
+- **Tâches de projet (phase 4) :** projets possédés seulement (`list_projects`) ; `project_id` et `calendar_id` s'excluent. `parent_id` et `depends_on` (identifiants du même projet, lien fin → début ; la liste remplace l'ancienne, `[]` = aucune) sont réservés aux tâches de projet. Une écriture qui créerait une boucle (hiérarchie ou dépendances) est refusée et rien n'est écrit. Échéance stockée en UTC (contrat `projets`), toujours lue et écrite en heure locale par Claude.
+- **Tâches refusées :** tâches chiffrées (`enc_alg`, toute écriture, suppression comprise), calendrier partagé en lecture, projet d'un autre usager.
+- **Quota :** `create_task` respecte `max_tasks` (tâches de calendrier ; comme `POST /projets/projects/{id}/tasks`, pas de quota sur les tâches de projet).
 - **Suppression :** douce, l'élément va à la corbeille (restaurable 30 jours dans Cmemweb).
-- **Journal :** chaque appel d'outil d'écriture ajoute une ligne `mcp_audit` (`user_id`, `client_id`, `tool`, `target_ids` = identifiants touchés, `status` `DONE` / `FAILED`) — jamais de titre, de lieu ni de description. Les lectures ne sont pas journalisées.
+- **Journal :** chaque appel d'outil d'écriture ajoute une ligne `mcp_audit` (`user_id`, `client_id`, `tool`, `target_ids` = identifiants touchés (`event_id` ou `task_id`, `calendar_id`, `project_id`), `status` `DONE` / `FAILED`) — jamais de titre, de lieu ni de description. Les lectures ne sont pas journalisées.
 
 ## Connexion OAuth 2.1 (Claude)
 

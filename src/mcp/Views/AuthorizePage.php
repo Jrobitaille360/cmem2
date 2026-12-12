@@ -15,7 +15,7 @@ final class AuthorizePage
         'calendar.read'  => 'Lire vos calendriers et événements (les vôtres et ceux partagés avec vous)',
         'tasks.read'     => 'Lire vos tâches et vos projets',
         'calendar.write' => 'Créer, modifier et supprimer des événements (dans vos calendriers et ceux partagés avec vous en écriture)',
-        'tasks.write'    => 'Créer, modifier et supprimer des tâches (hors tâches de projet et tâches chiffrées)',
+        'tasks.write'    => 'Créer, modifier et supprimer des tâches, y compris celles de vos projets (hors tâches chiffrées)',
         'offline_access' => 'Garder l\'accès sans vous redemander de vous connecter (jusqu\'à ce que vous le retiriez)',
     ];
 

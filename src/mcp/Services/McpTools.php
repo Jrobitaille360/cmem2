@@ -106,6 +106,13 @@ class McpTools
             ],
         ];
 
+        // depends_on : tâches préalables du même projet (lien fin → début), liste complète remplacée à chaque écriture.
+        $dependsOn = [
+            'type'        => 'array',
+            'items'       => ['type' => 'integer'],
+            'description' => 'Tâche de projet : identifiants des tâches préalables du même projet (fin → début). Remplace la liste ; [] = aucune.',
+        ];
+
         // list_tasks : dérivé du schéma strict de l'assistant (B5), élargi à C3 / C7.
         $assistantListTasks = array_values(array_filter(AssistantTools::definitions(), fn($d) => $d['name'] === 'list_tasks'))[0];
         $listTasks          = McpSchema::fromStrict($assistantListTasks);
@@ -256,7 +263,8 @@ class McpTools
             ],
             [
                 'name'        => 'create_task',
-                'description' => "Crée une tâche dans un calendrier (pas dans un projet). Sans calendar_id : premier calendrier de l'usager.",
+                'description' => "Crée une tâche. Sans project_id : tâche de calendrier (calendar_id, ou premier calendrier de l'usager). "
+                    . "Avec project_id (voir list_projects) : tâche du backlog de ce projet, avec parent_id et depends_on facultatifs.",
                 'inputSchema' => [
                     'type'                 => 'object',
                     'properties'           => [
@@ -264,7 +272,10 @@ class McpTools
                         'due'           => ['type' => 'string', 'description' => "Échéance. {$localDate}"],
                         'description'   => ['type' => 'string'],
                         'priority'      => ['type' => 'integer', 'description' => '1 = haute, 5 = moyenne, 9 = basse, 0 = aucune.'],
-                        'calendar_id'   => ['type' => 'integer', 'description' => 'Calendrier cible (voir list_calendars).'],
+                        'calendar_id'   => ['type' => 'integer', 'description' => 'Calendrier cible (voir list_calendars). Exclut project_id.'],
+                        'project_id'    => ['type' => 'integer', 'description' => 'Projet cible (voir list_projects). Exclut calendar_id.'],
+                        'parent_id'     => ['type' => 'integer', 'description' => 'Tâche parente, du même projet (avec project_id seulement).'],
+                        'depends_on'    => $dependsOn,
                         'notifications' => $reminders,
                     ],
                     'required'             => ['title'],
@@ -274,8 +285,8 @@ class McpTools
             ],
             [
                 'name'        => 'update_task',
-                'description' => "Modifie une tâche de calendrier (statut, titre, échéance, priorité, rappels). Les champs absents restent inchangés. "
-                    . "Tâches de projet et tâches chiffrées : non modifiables ici.",
+                'description' => "Modifie une tâche de calendrier ou de projet (statut, titre, échéance, priorité, avancement, rappels ; "
+                    . "pour une tâche de projet : parent_id et depends_on). Les champs absents restent inchangés. Tâches chiffrées : non modifiables ici.",
                 'inputSchema' => [
                     'type'                 => 'object',
                     'properties'           => [
@@ -284,8 +295,11 @@ class McpTools
                         'due'           => ['type' => 'string', 'description' => "Nouvelle échéance. {$localDate}"],
                         'status'        => ['type' => 'string', 'enum' => self::TASK_STATUSES],
                         'priority'      => ['type' => 'integer'],
+                        'percent_complete' => ['type' => 'integer', 'description' => 'Avancement, de 0 à 100.'],
                         'description'   => ['type' => 'string'],
                         'notifications' => $reminders,
+                        'parent_id'     => ['type' => ['integer', 'null'], 'description' => 'Tâche de projet : nouvelle tâche parente du même projet ; null = retirer le parent.'],
+                        'depends_on'    => $dependsOn,
                     ],
                     'required'             => ['task_id'],
                     'additionalProperties' => false,
@@ -294,7 +308,7 @@ class McpTools
             ],
             [
                 'name'        => 'delete_task',
-                'description' => "Supprime une tâche de calendrier. Elle va à la corbeille de Cmemweb (restaurable 30 jours). "
+                'description' => "Supprime une tâche de calendrier ou de projet. Elle va à la corbeille de Cmemweb (restaurable 30 jours). "
                     . "Confirmer avec l'usager avant d'appeler.",
                 'inputSchema' => [
                     'type'                 => 'object',
@@ -701,22 +715,29 @@ class McpTools
             . ' ORDER BY t.due IS NULL, t.due, t.id LIMIT ' . self::LIST_LIMIT;
         $st = $this->pdo->prepare($sql);
         $st->execute($params);
-        $tasks = array_map([self::class, 'todoSummary'], $st->fetchAll(PDO::FETCH_ASSOC));
+        $tasks = array_map([$this, 'todoSummary'], $st->fetchAll(PDO::FETCH_ASSOC));
         return ['tasks' => $tasks, 'count' => count($tasks), 'timezone' => $this->tz];
     }
 
-    private static function todoSummary(array $row): array
+    /** Tâche → résumé. Échéance en heure locale : les tâches de projet sont stockées en UTC (contrat projets), les autres en heure locale. */
+    private function todoSummary(array $row): array
     {
         $encrypted = !empty($row['enc_alg']);
         $allDay    = !empty($row['is_all_day']) || !empty($row['all_day']);
+        $due       = null;
+        if ($row['due'] !== null) {
+            $due = match (true) {
+                $allDay                    => substr($row['due'], 0, 10),
+                $row['project_id'] !== null => (new DateTimeImmutable($row['due'], new DateTimeZone('UTC')))->setTimezone(new DateTimeZone($this->tz))->format('Y-m-d\TH:i'),
+                default                    => substr(str_replace(' ', 'T', $row['due']), 0, 16),
+            };
+        }
         return [
             'id'          => (int) $row['id'],
             'title'       => $encrypted ? '(tâche chiffrée — contenu illisible pour Claude)' : $row['title'],
             'description' => $encrypted ? null : self::truncate($row['description'] ?? null),
             'encrypted'   => $encrypted,
-            'due'         => $row['due'] !== null
-                ? ($allDay ? substr($row['due'], 0, 10) : substr(str_replace(' ', 'T', $row['due']), 0, 16))
-                : null,
+            'due'         => $due,
             'status'      => $row['status'],
             'priority'    => (int) $row['priority'],
             'percent_complete' => (int) ($row['percent_complete'] ?? 0),
@@ -983,7 +1004,7 @@ class McpTools
     // Écriture (phase 3) — tâches de calendrier
     // ------------------------------------------------------------------
 
-    /** Tâche modifiable : non supprimée, hors projet, non chiffrée, calendrier accessible en écriture. */
+    /** Tâche modifiable : non supprimée, non chiffrée, d'un projet possédé ou d'un calendrier accessible en écriture. */
     private function writableTask(array $in): array
     {
         $id = filter_var($in['task_id'] ?? null, FILTER_VALIDATE_INT);
@@ -997,8 +1018,14 @@ class McpTools
             return ['error' => 'Tâche introuvable.'];
         }
         if ($row['project_id'] !== null) {
-            $own = isset($this->projects()[(int) $row['project_id']]);
-            return ['error' => $own ? 'Tâche de projet : à modifier dans Cmemweb (pas encore possible depuis Claude).' : 'Tâche introuvable.'];
+            $project = $this->projects()[(int) $row['project_id']] ?? null;
+            if ($project === null) {
+                return ['error' => 'Tâche introuvable.'];
+            }
+            if (!empty($row['enc_alg'])) {
+                return ['error' => "Tâche chiffrée de bout en bout : modifiable seulement dans l'application Cmemweb."];
+            }
+            return ['row' => $row, 'project' => $project];
         }
         if ($this->writableCalendar($row['calendar_id']) === null) {
             return ['error' => isset($this->calendars()[(int) $row['calendar_id']])
@@ -1035,6 +1062,12 @@ class McpTools
                 return $c;
             }
         }
+        if (isset($in['project_id'])) {
+            return $this->createProjectTask($in, $title, $due, $priority, $desc, $rem);
+        }
+        if (array_key_exists('parent_id', $in) || array_key_exists('depends_on', $in)) {
+            return ['error' => 'parent_id et depends_on : réservés aux tâches de projet (project_id).'];
+        }
         $cal = $this->targetCalendar($in);
         if (isset($cal['error'])) {
             return $cal;
@@ -1058,7 +1091,7 @@ class McpTools
         $todo->notifications   = $rem['value'] ?? null;
         $row                   = $todo->create();
 
-        return ['task' => self::todoSummary($row), 'timezone' => $this->tz];
+        return ['task' => $this->todoSummary($row), 'timezone' => $this->tz];
     }
 
     private function updateTask(array $in): array
@@ -1066,6 +1099,12 @@ class McpTools
         $found = $this->writableTask($in);
         if (isset($found['error'])) {
             return $found;
+        }
+        if (isset($found['project'])) {
+            return $this->updateProjectTask($found['row'], $found['project'], $in);
+        }
+        if (array_key_exists('parent_id', $in) || array_key_exists('depends_on', $in)) {
+            return ['error' => 'parent_id et depends_on : réservés aux tâches de projet.'];
         }
         $id       = (int) $found['row']['id'];
         $todo     = new CalendarTodo();
@@ -1108,6 +1147,13 @@ class McpTools
             $todo->priority = $in['priority'];
             $changed        = true;
         }
+        if (isset($in['percent_complete'])) {
+            if (!is_int($in['percent_complete']) || $in['percent_complete'] < 0 || $in['percent_complete'] > 100) {
+                return ['error' => 'percent_complete : entier de 0 à 100.'];
+            }
+            $todo->percentComplete = $in['percent_complete'];
+            $changed               = true;
+        }
         $desc = self::textOrError($in, 'description', self::TEXT_MAX);
         if (isset($desc['error'])) {
             return $desc;
@@ -1130,7 +1176,7 @@ class McpTools
         }
 
         $todo->update();
-        return ['task' => self::todoSummary((new CalendarTodo())->getById($id)), 'timezone' => $this->tz];
+        return ['task' => $this->todoSummary((new CalendarTodo())->getById($id)), 'timezone' => $this->tz];
     }
 
     private function deleteTask(array $in): array
@@ -1140,9 +1186,197 @@ class McpTools
             return $found;
         }
         $id = (int) $found['row']['id'];
+        if (isset($found['project'])) {
+            self::projectTasks()->softDeleteTask($id);
+            return ['deleted' => true, 'task_id' => $id, 'project_id' => (int) $found['project']['id'],
+                    'note' => 'Tâche placée dans la corbeille du projet (restaurable 30 jours).'];
+        }
         (new CalendarTodo())->softDeleteById($id);
         return ['deleted' => true, 'task_id' => $id, 'calendar_id' => (int) $found['row']['calendar_id'],
                 'note' => 'Tâche placée dans la corbeille de Cmemweb (restaurable 30 jours).'];
+    }
+
+    // ------------------------------------------------------------------
+    // Écriture (phase 4) — tâches de projet (B4, C7)
+    // ------------------------------------------------------------------
+
+    /** Modèle des tâches de projet (plugin projets, chargé à la demande). */
+    private static function projectTasks(): \Projets\Models\Task
+    {
+        if (!class_exists(\Projets\Models\Task::class)) {
+            require_once dirname(__DIR__, 2) . '/projets/autoloader.php';
+        }
+        return new \Projets\Models\Task();
+    }
+
+    /** Échéance locale → valeur stockée d'une tâche de projet : UTC (contrat projets), ou date seule si journée entière. */
+    private static function projectDue(array $due): string
+    {
+        return $due[1] ? $due[0]->format('Y-m-d') : $due[0]->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /** parent_id / depends_on → champs du contrat projets, vérifiés dans le projet ; ['error'] sinon. */
+    private function projectLinks(int $projectId, array $in, \Projets\Models\Task $model): array
+    {
+        $data = [];
+        if (array_key_exists('parent_id', $in)) {
+            if ($in['parent_id'] === null) {
+                $data['parentId'] = null;
+            } elseif (!is_int($in['parent_id']) || !$model->taskExistsInProject($in['parent_id'], $projectId)) {
+                return ['error' => 'parent_id : tâche introuvable dans ce projet.'];
+            } else {
+                $data['parentId'] = $in['parent_id'];
+            }
+        }
+        if (array_key_exists('depends_on', $in)) {
+            if (!is_array($in['depends_on']) || !array_is_list($in['depends_on'])) {
+                return ['error' => "depends_on : liste d'identifiants de tâches du projet."];
+            }
+            $deps = [];
+            foreach (array_unique($in['depends_on'], SORT_REGULAR) as $dep) {
+                if (!is_int($dep) || !$model->taskExistsInProject($dep, $projectId)) {
+                    return ['error' => 'depends_on : tâche introuvable dans ce projet.'];
+                }
+                $deps[] = ['taskId' => $dep, 'type' => 'FS', 'lagDays' => 0];
+            }
+            $data['dependsOn'] = $deps;
+        }
+        return ['data' => $data];
+    }
+
+    /** Écrit dans une transaction puis vérifie arbre et DAG (GraphValidator) ; un cycle annule tout. */
+    private function inProjectTransaction(int $projectId, \Projets\Models\Task $model, callable $write): array
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $id = $write();
+            (new \Projets\Services\GraphValidator())->assertAcyclique($model->findByProject($projectId));
+            $this->pdo->commit();
+            return ['id' => (int) $id];
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if ($e instanceof \RuntimeException && str_starts_with($e->getMessage(), 'Cycle')) {
+                return ['error' => 'Refusé : ce lien créerait une boucle (hiérarchie ou dépendances). Rien n\'a été modifié.'];
+            }
+            throw $e;
+        }
+    }
+
+    /** Tâche de projet renvoyée à Claude : résumé + dépendances. */
+    private function projectTaskOut(int $id): array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM calendar_todos WHERE id = ?');
+        $st->execute([$id]);
+        $task = $this->todoSummary($st->fetch(PDO::FETCH_ASSOC));
+        $st   = $this->pdo->prepare('SELECT depends_on_id FROM task_dependencies WHERE task_id = ? ORDER BY depends_on_id');
+        $st->execute([$id]);
+        $task['depends_on'] = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        return ['task' => $task, 'timezone' => $this->tz];
+    }
+
+    private function createProjectTask(array $in, string $title, ?array $due, int $priority, array $desc, array $rem): array
+    {
+        if (isset($in['calendar_id'])) {
+            return ['error' => "project_id et calendar_id : indiquer l'un ou l'autre."];
+        }
+        $pid     = filter_var($in['project_id'], FILTER_VALIDATE_INT);
+        $project = $pid !== false ? ($this->projects()[$pid] ?? null) : null;
+        if ($project === null) {
+            return ['error' => 'Projet introuvable (voir list_projects).'];
+        }
+        $model = self::projectTasks();
+        $links = $this->projectLinks($pid, $in, $model);
+        if (isset($links['error'])) {
+            return $links;
+        }
+        $data = $links['data'] + [
+            'title'       => $title,
+            'description' => ($desc['value'] ?? '') !== '' ? $desc['value'] : null,
+            'priority'    => $priority,
+            'due'         => $due ? self::projectDue($due) : null,
+            'allDay'      => $due[1] ?? false,
+        ];
+        if (!isset($rem['absent'])) {
+            $data['notifications'] = $rem['value'];
+        }
+        $r = $this->inProjectTransaction($pid, $model, fn() => $model->createTask($pid, (int) $project['calendar_id'], $this->userId, $data));
+        return isset($r['error']) ? $r : $this->projectTaskOut($r['id']);
+    }
+
+    private function updateProjectTask(array $row, array $project, array $in): array
+    {
+        $pid   = (int) $project['id'];
+        $id    = (int) $row['id'];
+        $model = self::projectTasks();
+        $data  = [];
+
+        if (isset($in['title'])) {
+            $title = trim((string) $in['title']);
+            if ($title === '' || mb_strlen($title) > self::TITLE_MAX) {
+                return ['error' => 'Titre invalide (' . self::TITLE_MAX . ' caractères au plus).'];
+            }
+            $data['title'] = $title;
+        }
+        if (isset($in['due']) && $in['due'] !== '') {
+            $due = $this->parseLocal((string) $in['due']);
+            if ($due === null) {
+                return ['error' => 'due invalide : format YYYY-MM-DDTHH:MM ou YYYY-MM-DD attendu.'];
+            }
+            $data['due']    = self::projectDue($due);
+            $data['allDay'] = $due[1];
+        }
+        if (isset($in['status'])) {
+            if (!in_array($in['status'], self::TASK_STATUSES, true)) {
+                return ['error' => 'Statut invalide : ' . implode(', ', self::TASK_STATUSES) . '.'];
+            }
+            $data['status'] = $in['status'];
+            if ($in['status'] === 'COMPLETED') {
+                $data['completedAt']     = date('Y-m-d H:i:s');
+                $data['percentComplete'] = 100;
+            }
+        }
+        if (isset($in['percent_complete'])) {
+            if (!is_int($in['percent_complete']) || $in['percent_complete'] < 0 || $in['percent_complete'] > 100) {
+                return ['error' => 'percent_complete : entier de 0 à 100.'];
+            }
+            $data['percentComplete'] = $in['percent_complete'];
+        }
+        if (isset($in['priority'])) {
+            if (!is_int($in['priority']) || $in['priority'] < 0 || $in['priority'] > 9) {
+                return ['error' => 'priority : entier de 0 à 9.'];
+            }
+            $data['priority'] = $in['priority'];
+        }
+        $desc = self::textOrError($in, 'description', self::TEXT_MAX);
+        if (isset($desc['error'])) {
+            return $desc;
+        }
+        if (isset($desc['value'])) {
+            $data['description'] = $desc['value'] !== '' ? $desc['value'] : null;
+        }
+        $rem = self::reminders($in);
+        if (isset($rem['error'])) {
+            return $rem;
+        }
+        if (!isset($rem['absent'])) {
+            $data['notifications'] = $rem['value'];
+        }
+        $links = $this->projectLinks($pid, $in, $model);
+        if (isset($links['error'])) {
+            return $links;
+        }
+        $data += $links['data'];
+        if (!$data) {
+            return ['error' => 'Aucun champ à modifier.'];
+        }
+
+        $r = $this->inProjectTransaction($pid, $model, function () use ($model, $id, $data) {
+            $model->updateTask($id, $data);
+            return $id;
+        });
+        return isset($r['error']) ? $r : $this->projectTaskOut($id);
     }
 
     // ------------------------------------------------------------------
@@ -1156,6 +1390,9 @@ class McpTools
             ? ['event_id' => $out['event']['event_id'] ?? $out['event_id'] ?? $in['event_id'] ?? null]
             : ['task_id' => $out['task']['id'] ?? $out['task_id'] ?? $in['task_id'] ?? null];
         $ids['calendar_id'] = $out['event']['calendar_id'] ?? $out['task']['calendar_id'] ?? $out['calendar_id'] ?? $in['calendar_id'] ?? null;
+        if (!$isEvent) {
+            $ids['project_id'] = $out['task']['project_id'] ?? $out['project_id'] ?? $in['project_id'] ?? null;
+        }
 
         $targets = [];
         foreach ($ids as $k => $v) {

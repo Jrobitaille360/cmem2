@@ -100,6 +100,32 @@ Suivi de réalisation de [PLAN_mcp_cmemweb.md](PLAN_mcp_cmemweb.md). Heures en h
 
 ### 3.4 Reste à faire
 
-- [ ] Déploiement dev et suite complète.
-- [ ] Directive vers cmem_web pour la page « Applications connectées » (#731).
+- [x] Déploiement dev et suite complète (4557/4557, 2026-12-12 13:10), commit `0f9ee2f`.
+- [x] Directive vers cmem_web pour la page « Applications connectées » (#731 → #760).
 - [ ] Essai Claude Duet avec écriture sur dev (manuel, #732).
+- [x] Mise en production avec la release v2.34.0 (2026-12-12 13:20, migrations prod 13:19).
+
+## Phase 4 — Extensions (#733)
+
+### 4.1 Écriture des tâches de projet (#734) — critères et tests
+
+- **Début :** 2026-12-12 13:22
+- **Fin :** 2026-12-12 13:25
+- **Résultat :** critères : `create_task` accepte `project_id` (projet possédé, exclusif de `calendar_id`), `parent_id` et `depends_on` (même projet, lien FS) ; `update_task` et `delete_task` acceptent les tâches des projets possédés, avec `parent_id` (`null` = retirer), `depends_on` (remplace la liste) et `percent_complete` ; une boucle de hiérarchie ou de dépendances est refusée sans rien écrire (transaction + `GraphValidator`) ; échéance stockée en UTC (contrat `projets`) et renvoyée en heure locale, y compris par `list_tasks` ; projet d'un autre usager → refus ; `project_id` journalisé dans `mcp_audit`. Section 6 de `private/tests/test_mcp_write.php` (20 vérifications) et 4.12 inversée. Exécution en échec avant le code : 14 échecs, tous pour la bonne raison (paramètres ignorés, tâche créée hors projet).
+
+### 4.2 Écriture des tâches de projet — code
+
+- **Début :** 2026-12-12 13:25
+- **Fin :** 2026-12-12 13:27
+- **Résultat :** `McpTools` : `createProjectTask`, `updateProjectTask`, `projectLinks`, `inProjectTransaction`, `projectTaskOut`, `projectDue` ; modèle `Projets\Models\Task` chargé à la demande ; `todoSummary` devient une méthode d'instance (UTC → heure locale pour les tâches de projet) ; schémas `create_task` / `update_task` / `delete_task` élargis ; libellé `tasks.write` de la page de consentement.
+
+### 4.3 Écriture des tâches de projet — boucle de tests
+
+- **Début :** 2026-12-12 13:27
+- **Fin :** 2026-12-12 13:30
+- **Résultat :** itération 1 : 72/73, l'échec 6.12 venait du test (`?? 'x'` masquait un `null` attendu). Itération 2 : `test_mcp_write` 73/73, `test_mcp` 78/78, `test_mcp_oauth` 69/69.
+
+### 4.4 Reste à faire
+
+- [x] Déploiement dev et suite complète (4577/4577, 2026-12-12 13:55).
+- [ ] #735 CIMD, #736 occurrence d'un événement récurrent, #737 liens croisés.

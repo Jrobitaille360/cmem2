@@ -1,7 +1,7 @@
 {
   "api": {
     "name": "MCP API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Serveur MCP (Model Context Protocol) pour Claude — transport HTTP streamable sans état, JSON-RPC 2.0, connexion OAuth 2.1 (DCR, PKCE S256, rafraîchissement rotatif). Outils en lecture sur l'agenda (calendriers possédés + partagés, récurrences développées), les tâches de calendrier et les tâches de projet. Outils en écriture (événements, tâches de calendrier) si l'usager coche la case « Modifications » au consentement, journalisés dans mcp_audit.",
     "generated": "2026-12-12",
     "base_url": "/mcp",
@@ -226,10 +226,13 @@
             "due": "optionnel",
             "description": "optionnel",
             "priority": "optionnel, 0 à 9",
-            "calendar_id": "optionnel (défaut : premier calendrier possédé) ; possédé ou shared_write",
+            "calendar_id": "optionnel (défaut : premier calendrier possédé) ; possédé ou shared_write ; exclut project_id",
+            "project_id": "optionnel : projet possédé (list_projects) → tâche de projet ; exclut calendar_id",
+            "parent_id": "optionnel, avec project_id : tâche parente du même projet",
+            "depends_on": "optionnel, avec project_id : [task_id] du même projet (lien FS)",
             "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel"
           },
-          "returns": "task (forme de list_tasks) ; quota max_tasks"
+          "returns": "task (forme de list_tasks ; tâche de projet : + depends_on) ; quota max_tasks (tâches de calendrier) ; boucle hiérarchie/dépendances → isError, rien écrit"
         },
         {
           "name": "update_task",
@@ -240,10 +243,13 @@
             "due": "optionnel",
             "status": "optionnel : NEEDS-ACTION | IN-PROCESS | COMPLETED (→ 100 %) | CANCELLED",
             "priority": "optionnel",
+            "percent_complete": "optionnel, 0 à 100",
             "description": "optionnel",
-            "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel"
+            "notifications": "optionnel : [{type: EMAIL|DISPLAY, minutes_before}] ; [] = aucun rappel",
+            "parent_id": "optionnel, tâche de projet : tâche du même projet ou null (retirer)",
+            "depends_on": "optionnel, tâche de projet : [task_id] du même projet, remplace la liste ; [] = aucune"
           },
-          "returns": "task mise à jour ; tâche de projet, chiffrée ou en lecture seule → isError"
+          "returns": "task mise à jour ; tâche chiffrée, en lecture seule ou d'un projet d'un autre usager → isError ; boucle → isError, rien écrit"
         },
         {
           "name": "delete_task",
@@ -251,7 +257,7 @@
           "arguments": {
             "task_id": "requis"
           },
-          "returns": "deleted, task_id, calendar_id (suppression douce) ; tâche de projet, chiffrée ou en lecture seule → isError"
+          "returns": "deleted, task_id, calendar_id ou project_id (suppression douce) ; tâche chiffrée, en lecture seule ou d'un projet d'un autre usager → isError"
         }
       ]
     },
