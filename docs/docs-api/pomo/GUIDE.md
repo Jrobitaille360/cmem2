@@ -195,4 +195,4 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 | `docs/v-2-33-0/20261211_drop_pomo_engagements.sql` | `DROP TABLE pomo_engagements` (3.0.0) |
 | `docs/v-2-33-0/20261211_pomo_tasks_cmem_links.sql` | `pomo_tasks.cmem_project_id`, `cmem_task_id` |
 | `docs/v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql` | `pomo_tasks.cmem_calendar_id` |
-| `docs/20261212_drop_pomo_support_requests.sql` | `DROP TABLE pomo_support_requests` (4.0.0) |
+| `docs/v-2-36-0/20261212_drop_pomo_support_requests.sql` | `DROP TABLE pomo_support_requests` (4.0.0) |

@@ -52,6 +52,6 @@
     "POST /pomo/support": "Retiré (404) — directive pomodoro #758, la PWA Pomodoro appelle POST /support avec app_id=pomodoro."
   },
   "db_tables": {
-    "support_requests": "id, reference_id (SUP-AAAA-NNNNNN), app_id, kind, user_id (FK users CASCADE), email, message, infos JSON, created_at UTC — docs/v-2-33-0/20261211_support_requests.sql (reprise de pomo_support_requests, mêmes id ; pomo_support_requests supprimée par docs/20261212_drop_pomo_support_requests.sql, #758)"
+    "support_requests": "id, reference_id (SUP-AAAA-NNNNNN), app_id, kind, user_id (FK users CASCADE), email, message, infos JSON, created_at UTC — docs/versions-old/v-2-33-0/20261211_support_requests.sql (reprise de pomo_support_requests, mêmes id ; pomo_support_requests supprimée par docs/v-2-36-0/20261212_drop_pomo_support_requests.sql, #758)"
   }
 }
