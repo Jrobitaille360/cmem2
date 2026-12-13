@@ -305,6 +305,10 @@ Comportement de `occurrence_date` :
   antérieures et leurs exceptions restent intactes ; les occurrences futures non matérialisées
   sont matérialisées sur un horizon de 2 ans pour que l'annulation soit visible via `/expand`.
 - Les réponses des deux endpoints incluent `occurrence_date`.
+- `PUT` qui déplace l'occurrence vers un autre jour (`start_datetime` / `end_datetime`) :
+  `occurrence_date` reste la date d'origine dans la série (RECURRENCE-ID) ; `/expand` renvoie
+  l'occurrence sous cette clé avec le nouvel horaire. Utiliser la date d'origine pour toute
+  modification ou annulation ultérieure.
 
 ```txt
 DELETE /calendars/12/events/45/occurrences?occurrence_date=2026-08-11&scope=only_this

@@ -21,6 +21,7 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 ### Corrigé
 
 - Récurrence avec `COUNT` : l'expansion à la demande (`/events/occurrences/expand`, `/occurrences/expand` par événement, disponibilités, outils MCP) appliquait `COUNT` à partir du début de la plage demandée au lieu du début de la série — une série `FREQ=WEEKLY;COUNT=4` réapparaissait sur toute plage postérieure à sa fin. Les occurrences d'avant la plage sont maintenant comptées quand la règle porte un `COUNT` (`RecurrenceService::expandInRangeTzAware`). Tests `test_ics_occurrences_expand.php` (section 9).
+- `PUT /calendars/{id}/events/{eventId}/occurrences` (`scope=only_this`) : déplacer une occurrence vers un autre jour (`start_datetime` + `end_datetime` d'une autre date) réécrivait sa clé `occurrence_date` (RECURRENCE-ID) avec la nouvelle date ; l'exception n'était plus retrouvée à l'expansion et l'occurrence revenait à sa date et à son contenu d'origine. La clé reste maintenant la date d'origine dans la série. Tests `test_ics_occurrences_exceptions_by_date.php` (section 9).
 - MCP `list_tasks` : l'échéance des tâches de projet (stockée en UTC) est convertie en heure locale de l'usager au lieu d'être affichée telle quelle.
 
 ---

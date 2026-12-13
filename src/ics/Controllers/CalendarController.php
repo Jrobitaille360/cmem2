@@ -2111,7 +2111,8 @@ class CalendarController
                 Response::error('La date de fin doit être après la date de début', null, 400);
                 return;
             }
-            $modifications['occurrence_date'] = date('Y-m-d', strtotime($input['start_datetime']));
+            // occurrence_date = RECURRENCE-ID (date d'origine dans la série) : ne jamais la
+            // réécrire avec la nouvelle date, sinon l'exception n'est plus retrouvée à l'expansion.
         }
         
         $cal = new Calendar();
