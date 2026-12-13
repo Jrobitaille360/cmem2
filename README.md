@@ -535,6 +535,7 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] Serveur MCP pour Claude — `POST /mcp`, OAuth 2.1, lecture des calendriers, événements, tâches et projets, écriture des événements et tâches de calendrier sur consentement ([plan](docs/PLAN_mcp_cmemweb.md) — suivi : task cmem #703) ; visibilité des calendriers par usager (directive pomodoro #755) (v2.34.0)
 - [x] Serveur MCP, phase 4 — tâches de projet, modification d'une seule occurrence, liens croisés (`list_links`), clients CIMD (tasks cmem #733, #734) (v2.35.0)
 - [x] Retrait de l'alias `POST /pomo/support` et de la table `pomo_support_requests` (directive pomodoro #758) ; connexion de Claude par CIMD corrigée (v2.36.0)
+- [x] Tâches cmemweb source unique de Pomodoro — compteurs `estimated_pomodoros` / `completed_pomodoros`, chiffrement e2e des tâches de projet, casse snake_case sur `/projets/*` avec camelCase déprécié (directives pomodoro #774, #775, #776) (v2.37.0)
 - [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
