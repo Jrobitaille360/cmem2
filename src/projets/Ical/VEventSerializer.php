@@ -18,6 +18,8 @@ final class VEventSerializer
     private const CRLF   = "\r\n";
     private const PRODID = '-//journauxdebord//cmem2 projets//FR';
     private const DOMAIN = 'cmem.journauxdebord.com';
+    /** Libellé des tâches chiffrées (#775) — même texte que DailySummaryService. */
+    private const ENCRYPTED_TITLE = 'Tâche chiffrée';
 
     /** @param array<int,array<string,mixed>> $taches contrat §6 */
     public function buildCalendar(array $taches): string
@@ -60,8 +62,10 @@ final class VEventSerializer
         }
 
         $prefixe = ($status === 'COMPLETED') ? '✓ ' : '';
-        $L[] = 'SUMMARY:' . $this->esc($prefixe . (string) $t['title']);
-        $desc = trim((string) ($t['description'] ?? ''));
+        // Chiffrement E2E (#775) : jamais le blob dans l'export, libellé générique.
+        $chiffree = !empty($t['encAlg']);
+        $L[] = 'SUMMARY:' . $this->esc($prefixe . ($chiffree ? self::ENCRYPTED_TITLE : (string) $t['title']));
+        $desc = $chiffree ? '' : trim((string) ($t['description'] ?? ''));
         $meta = 'Statut : ' . $status;
         if (isset($t['percentComplete'])) { $meta .= ' — Progression : ' . (int) $t['percentComplete'] . '%'; }
         $L[] = 'DESCRIPTION:' . $this->esc($desc === '' ? $meta : ($desc . "\n" . $meta));

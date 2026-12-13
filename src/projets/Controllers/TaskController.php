@@ -72,16 +72,19 @@ class TaskController
     }
 
     /**
-     * Compteurs Pomodoro (#774) : accepte camelCase (contrat §6) et snake_case,
-     * normalise en camelCase dans $data. Envoie un 400 et retourne null si invalide.
+     * Compteurs Pomodoro (#774) et chiffrement E2E enc_alg / enc_iv (#775) :
+     * accepte camelCase (contrat §6) et snake_case, normalise en camelCase dans $data.
+     * Envoie un 400 et retourne null si invalide.
      */
     private function preparePomodoros(array $data): ?array
     {
         $check = PomodoroCounters::extract($data, true);
-        if ($check['errors']) {
-            Response::error('Données invalides', $check['errors'], 400);
+        $enc   = Task::prepareEncryption($data);
+        if ($check['errors'] || $enc['errors']) {
+            Response::error('Données invalides', array_merge($check['errors'], $enc['errors']), 400);
             return null;
         }
+        $data = $enc['data'];
         foreach (PomodoroCounters::FIELDS as $col => [$snake, $camel]) {
             unset($data[$snake], $data[$camel]);
             if (array_key_exists($col, $check['values'])) {

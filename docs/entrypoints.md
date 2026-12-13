@@ -165,6 +165,7 @@ Le projet est porté par l'URL : aucun champ `project` dans le corps.
 | `percentComplete` | entier 0-100 | `0..100` à l'import JSON |
 | `estimatedPomodoros` | entier 0-65 535 ou `null` (alias `estimated_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
 | `completedPomodoros` | entier 0-65 535 ou `null` (alias `completed_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
+| `encAlg` / `encIv` | chaîne ≤ 32 ou `null` (alias `enc_alg` / `enc_iv`) | `400` sinon ; `null` = retour au clair ; `title` / `description` alors opaques, jamais transformés (#775) |
 | `categories` | tableau de chaînes | stocké en JSON |
 | `parentId` | id d'une tâche du **même projet** | `422` sinon, cycle → `422` |
 | `dependsOn` | `[{taskId, type, lagDays}]`, `type` ∈ `FS`, `SS`, `FF`, `SF` | voir ci-dessous |

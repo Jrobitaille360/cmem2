@@ -11,7 +11,7 @@ use PDO;
  *
  * Convertit entre les colonnes DB (snake_case) et le contrat de tâche §6
  * (camelCase) : id, title, description, status, priority, percentComplete,
- * estimatedPomodoros, completedPomodoros, dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
+ * estimatedPomodoros, completedPomodoros, encAlg, encIv, dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
  * parentId, dependsOn[], assignee, url, categories[], notifications.
  */
 class Task extends BaseModel
@@ -168,8 +168,8 @@ class Task extends BaseModel
                 (calendar_id, user_id, project_id, parent_id, uid, title, description,
                  dtstart, due, all_day, status, priority, percent_complete, assignee,
                  url, categories, notifications, sequence, estimated_pomodoros, completed_pomodoros,
-                 created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
+                 enc_alg, enc_iv, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
         );
         $stmt->execute([
             $calendarId,
@@ -192,6 +192,8 @@ class Task extends BaseModel
             (int) ($data['sequence'] ?? 0),
             $data['estimatedPomodoros'] ?? null,
             $data['completedPomodoros'] ?? null,
+            $data['encAlg'] ?? null,
+            $data['encIv'] ?? null,
         ]);
         $id = (int) $this->getDb()->lastInsertId();
 
@@ -228,6 +230,34 @@ class Task extends BaseModel
         return ['data' => $data, 'error' => null];
     }
 
+    /** Longueur max de enc_alg / enc_iv — alignée sur VARCHAR(32) et TodoController. */
+    public const ENC_FIELD_MAX = 32;
+
+    /**
+     * Chiffrement E2E (#775) : accepte enc_alg / enc_iv (contrat VTODO) et encAlg / encIv
+     * (contrat §6), normalise en camelCase dans $data. Clé absente = inchangé ;
+     * null explicite = retour au clair. Chaîne ≤ 32 caractères sinon erreur.
+     * Le serveur ne transforme jamais title / description (aucune purification).
+     *
+     * @return array{data:array, errors:array<string,string>}
+     */
+    public static function prepareEncryption(array $data): array
+    {
+        $errors = [];
+        foreach (['encAlg' => 'enc_alg', 'encIv' => 'enc_iv'] as $camel => $snake) {
+            $key = array_key_exists($camel, $data) ? $camel : (array_key_exists($snake, $data) ? $snake : null);
+            if ($key === null) { continue; }
+            $v = $data[$key];
+            unset($data[$camel], $data[$snake]);
+            if ($v !== null && (!is_string($v) || strlen($v) > self::ENC_FIELD_MAX)) {
+                $errors[$key] = "Le champ {$key} doit être une chaîne de " . self::ENC_FIELD_MAX . ' caractères au plus ou null';
+                continue;
+            }
+            $data[$camel] = $v;
+        }
+        return ['data' => $data, 'errors' => $errors];
+    }
+
     /** @param array $data champs contrat §6 présents à modifier */
     public function updateTask(int $id, array $data): bool
     {
@@ -244,6 +274,9 @@ class Task extends BaseModel
             // Compteurs Pomodoro (#774) — validés par le contrôleur (int ≥ 0 ou null).
             'estimatedPomodoros' => 'estimated_pomodoros',
             'completedPomodoros' => 'completed_pomodoros',
+            // Chiffrement E2E (#775) — validés par prepareEncryption() ; null = retour au clair.
+            'encAlg'             => 'enc_alg',
+            'encIv'              => 'enc_iv',
         ];
         $sets = []; $params = [];
         foreach ($colMap as $field => $col) {
@@ -343,6 +376,8 @@ class Task extends BaseModel
             'percentComplete'    => (int) $row['percent_complete'],
             'estimatedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['estimated_pomodoros'] ?? null),
             'completedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['completed_pomodoros'] ?? null),
+            'encAlg'             => $row['enc_alg'] ?? null,
+            'encIv'              => $row['enc_iv'] ?? null,
             'dtstart'            => $row['dtstart'],
             'due'                => $row['due'],
             'allDay'             => (bool) $row['all_day'],

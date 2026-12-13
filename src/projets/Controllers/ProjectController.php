@@ -272,6 +272,8 @@ class ProjectController
                     'categories'         => $row['categories'] ?? null,
                     'estimatedPomodoros' => $row['estimatedPomodoros'] ?? null,
                     'completedPomodoros' => $row['completedPomodoros'] ?? null,
+                    'encAlg'             => $row['encAlg'] ?? null,
+                    'encIv'              => $row['encIv'] ?? null,
                 ] + array_intersect_key($row, ['notifications' => true])));
                 // Clé normalisée : id temporaire texte OU numérique absent du projet (directive #235)
                 $cle = JsonRoundTrip::cle($tmpId);

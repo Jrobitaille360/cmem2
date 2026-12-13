@@ -186,6 +186,11 @@ final class JsonRoundTrip
                 throw new \RuntimeException("{$k} doit être un entier entre 0 et " . \ICS\Utils\PomodoroCounters::MAX . ' ou null');
             }
         }
+        foreach (['encAlg', 'encIv'] as $k) {
+            if (isset($t[$k]) && (!is_string($t[$k]) || strlen($t[$k]) > \Projets\Models\Task::ENC_FIELD_MAX)) {
+                throw new \RuntimeException("{$k} doit être une chaîne de " . \Projets\Models\Task::ENC_FIELD_MAX . ' caractères au plus ou null');
+            }
+        }
         if (!isset($t['title']) || $t['title'] === '') {
             throw new \RuntimeException('title requis');
         }

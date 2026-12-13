@@ -397,6 +397,12 @@ L'export `.ics` restitue la valeur stockée telle quelle : pour une tâche chiff
 contient donc le base64. L'échappement RFC 5545 et le pliage à 75 octets sont réversibles, le
 blob se reconstitue à l'octet près après dépliage.
 
+Les tâches de projet (`/projets/*`) suivent le même contrat depuis la directive pomodoro #775
+(`encAlg` / `encIv`, alias `enc_alg` / `enc_iv`). Exception : `GET /projets/projects/{id}/export.ics`
+est une vue VEVENT en export seul, sans réimport — une tâche chiffrée y sort avec le libellé
+générique « Tâche chiffrée » et sans description. L'aller-retour d'une tâche de projet chiffrée
+passe par `export.json` / `import.json`, qui conservent le blob à l'octet près.
+
 ---
 
 ## Endpoints — Sessions de temps

@@ -1,7 +1,7 @@
 {
   "plugin": {
     "name": "Projets",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Gestion de projet — tâches, hiérarchie (parentId), dépendances (dependsOn[]), round-trip JSON, export .ics VEVENT",
     "generated": "2026-07-21",
     "base_path": "/projets",
@@ -9,7 +9,14 @@
       "type": "JWT_BEARER",
       "header": "Authorization: Bearer {jwt_token}"
     },
-    "notes": "Toutes les routes exigent un JWT valide et sont scopées au propriétaire du projet (user_id)."
+    "notes": "Toutes les routes exigent un JWT valide et sont scopées au propriétaire du projet (user_id).",
+    "chiffrement_e2e": {
+      "directive": "pomodoro #775 — même contrat que les VTODO (docs/docs-api/ics/GUIDE.md, « Chiffrement de bout en bout des tâches »)",
+      "champs": "encAlg / encIv (alias d'entrée enc_alg / enc_iv) : string ≤ 32 ou null. Acceptés en POST /projets/projects/{id}/tasks et PATCH /projets/tasks/{id} (omis = inchangés, null explicite = retour au clair) ; restitués par tous les GET (détail, liste, corbeille) et par export.json ; lus à l'import JSON. 400 si non chaîne ou > 32 caractères (422 à l'import JSON).",
+      "regle_de_non_transformation": "Quand encAlg est renseigné, title (≤ 2 000 car.) et description (MEDIUMTEXT) sont du base64 opaque : aucune transformation serveur (ni strip_tags, ni purification, ni normalisation).",
+      "metadonnees_en_clair": "status, priority, percentComplete, estimatedPomodoros, completedPomodoros, dtstart, due, allDay, parentId, dependsOn, categories restent en clair.",
+      "interdits_serveur": "Aucun endpoint ne déchiffre, n'indexe ni ne résume une tâche chiffrée : export.ics = SUMMARY générique « Tâche chiffrée » sans description ; recherche et assistant IA, outils MCP, rappels push/courriel et résumé quotidien = libellé générique ou exclusion (même traitement que les VTODO)."
+    }
   },
   "endpoints": {
     "projects": {
@@ -361,7 +368,7 @@
         {
           "method": "GET",
           "path": "/projets/projects/{id}/export.ics",
-          "description": "Exporte le projet en VCALENDAR/VEVENT. Tâche sans dtstart ni due exclue. Dates allDay flottantes (VALUE=DATE, sans conversion de fuseau).",
+          "description": "Exporte le projet en VCALENDAR/VEVENT. Tâche sans dtstart ni due exclue. Dates allDay flottantes (VALUE=DATE, sans conversion de fuseau). Tâche chiffrée (encAlg renseigné) : SUMMARY « Tâche chiffrée », DESCRIPTION limitée au statut et à la progression — jamais le blob (#775).",
           "auth_required": true,
           "response": "text/calendar; charset=utf-8 — fichier .ics",
           "errors": {
