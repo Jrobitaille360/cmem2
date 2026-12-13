@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+---
+
+## [2.36.0] — 2026-12-12
+
 ### Retiré
 
 - **BREAKING** — `POST /pomo/support` retiré (directive pomodoro #758) : la route répond `404`, avec ou sans JWT. La PWA Pomodoro appelle `POST /support` avec `app_id=pomodoro` depuis le 2026-12-12 (contrat et limite horaire inchangés). Contrôleur `Pomo\Controllers\SupportController` supprimé ; `AuthGroups\Controllers\SupportController::submit()` perd son paramètre `$forcedAppId`. Plugin pomo 4.0.0 (`API_POMO_ENDPOINTS_v4_0_0.json`, ex-`v3_0_0`).
