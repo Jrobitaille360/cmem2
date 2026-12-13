@@ -1,10 +1,10 @@
 {
   "api": {
     "name": "Pomo API",
-    "version": "3.0.0",
-    "description": "Plugin Pomodoro de cmem2, backend de la PWA Pomodoro (app_id = pomodoro, directive pomodoro #690). Support (Ph1B), synchronisation « local d'abord » des sessions, tâches et paramètres (Ph2). Ph1A (POST /pomo/engagement) retirée en 3.0.0 (directive pomodoro #701), aucune donnée pomo-api transférée. Pas d'abonnement Stripe (Ph3 abandonnée) ni de /pomo/stats : le client calcule ses statistiques à partir des sessions.",
+    "version": "4.0.0",
+    "description": "Plugin Pomodoro de cmem2, backend de la PWA Pomodoro (app_id = pomodoro, directive pomodoro #690). Synchronisation « local d'abord » des sessions, tâches et paramètres (Ph2). Ph1A (POST /pomo/engagement) retirée en 3.0.0 (directive pomodoro #701), aucune donnée pomo-api transférée. Ph1B (POST /pomo/support) retirée en 4.0.0 (directive pomodoro #758) : le support passe par POST /support avec app_id=pomodoro (docs-api/support/API_SUPPORT_ENDPOINTS.json). Pas d'abonnement Stripe (Ph3 abandonnée) ni de /pomo/stats : le client calcule ses statistiques à partir des sessions.",
     "generated": "2026-04-02",
-    "reviewed": "2026-12-11",
+    "reviewed": "2026-12-12",
     "base_url": "/pomo",
     "authentication": {
       "types": ["JWT"],
@@ -17,38 +17,11 @@
       "updatedAt est posé par le serveur ; If-Unmodified-Since (date HTTP ou ISO) sur PUT/DELETE et PUT /pomo/settings : différent de updatedAt → 409 avec data.current = état serveur",
       "DELETE = tombstone : la ressource disparaît des listes et apparaît dans deleted[] du delta ?since=",
       "Delta : passer le serverTime de la réponse précédente comme since ; comparaison inclusive (>=), un élément peut revenir deux fois, jamais être manqué",
-      "Les routes /pomo/engagement (retirée en 3.0.0), /pomo/stats, /pomo/sync/* et /pomo/stripe/webhook n'existent pas (404)",
+      "Les routes /pomo/engagement (retirée en 3.0.0), /pomo/support (retirée en 4.0.0, remplacée par POST /support), /pomo/stats, /pomo/sync/* et /pomo/stripe/webhook n'existent pas (404)",
       "Toutes les tables sont liées à users.id en ON DELETE CASCADE"
     ]
   },
   "endpoints": {
-    "support": {
-      "description": "Phase 1B — formulaire de support",
-      "base_path": "/pomo/support",
-      "auth_required": true,
-      "routes": [
-        {
-          "method": "POST",
-          "path": "/pomo/support",
-          "description": "DÉPRÉCIÉ (directive pomodoro #743) : alias de POST /support avec app_id forcé à 'pomodoro' (docs-api/support/API_SUPPORT_ENDPOINTS.json). Enregistre une demande de support dans support_requests, courriel à l'équipe et confirmation au courriel fourni. Limite horaire partagée avec /support.",
-          "deprecated": true,
-          "body": {
-            "email": "string (required) — courriel de contact valide, ≤ 254",
-            "message": "string (required) — description du problème, ≤ 5000 caractères",
-            "infos": "object (optional) — contexte technique libre (device_id, platform, app_version, locale, timezone…), ≤ 4 Kio en JSON"
-          },
-          "response_success": {
-            "http_status": 201,
-            "body": { "success": true, "message": "Demande de support reçue", "data": { "reference_id": "string — 'SUP-AAAA-NNNNNN'" } }
-          },
-          "errors": {
-            "401": "JWT absent ou invalide",
-            "422": "email, message ou infos invalides — errors: [{field, code, message}]",
-            "429": "Plus de 5 demandes dans l'heure pour ce compte"
-          }
-        }
-      ]
-    },
     "sync": {
       "description": "Phase 2 — synchronisation par utilisateur (sessions, tâches, paramètres)",
       "base_path": "/pomo",
@@ -197,7 +170,6 @@
     }
   },
   "db_tables": {
-    "pomo_support_requests": "Ph1B — docs/versions-old/v-2-32-0/20261210_pomo_sync_support.sql ; plus écrite depuis #743 (lignes reprises dans support_requests), supprimée avec l'alias",
     "pomo_sessions": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC",
     "pomo_tasks": "Ph2 — id CHAR(36) client, user_id FK CASCADE, updated_at / deleted_at UTC ; cmem_project_id / cmem_task_id / cmem_calendar_id sans FK (docs/v-2-33-0/20261211_pomo_tasks_cmem_links.sql, docs/v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql)",
     "pomo_settings": "Ph2 — user_id PK, settings JSON, updated_at UTC"

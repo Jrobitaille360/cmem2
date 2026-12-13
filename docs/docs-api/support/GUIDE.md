@@ -41,8 +41,7 @@ Content-Type: application/json
 ## Règles
 
 - **JWT obligatoire** : pas d'envoi anonyme.
-- **Limite** : 5 demandes par heure et par compte, toutes applications confondues
-  (l'alias `/pomo/support` compte aussi).
+- **Limite** : 5 demandes par heure et par compte, toutes applications confondues.
 - **Courriels** : l'équipe reçoit `[app_id] Type SUP-AAAA-NNNNNN` avec le contexte ;
   l'usager reçoit une confirmation. Un échec d'envoi est journalisé, la demande reste
   enregistrée et le `201` est renvoyé.
@@ -58,9 +57,3 @@ Content-Type: application/json
 | 405 | Méthode autre que `POST` |
 | 422 | `app_id` absent ou inconnu, `email`, `message`, `kind` ou `infos` invalides |
 | 429 | Plus de 5 demandes dans l'heure |
-
-## Alias déprécié
-
-`POST /pomo/support` garde son contrat (`{ email, message, infos }` → `201 { reference_id }`)
-avec `app_id` forcé à `pomodoro`. Il écrit dans `support_requests` et partage la limite
-horaire. Il sera retiré une fois la PWA Pomodoro basculée sur `POST /support`.

@@ -62,7 +62,6 @@ class UserExportService
         'pomo_sessions'         => ['pomo_sessions', 'user_id'],
         'pomo_tasks'            => ['pomo_tasks', 'user_id'],
         'pomo_settings'         => ['pomo_settings', 'user_id'],
-        'pomo_support_requests' => ['pomo_support_requests', 'user_id'],
         'support_requests'      => ['support_requests', 'user_id'],
         'oauth_tokens'          => ['oauth_tokens', 'user_id'],
         'mcp_audit'             => ['mcp_audit', 'user_id'],

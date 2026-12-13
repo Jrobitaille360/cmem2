@@ -5,14 +5,13 @@ namespace Pomo\Routing;
 use AuthGroups\Routing\BaseRouteHandler;
 use AuthGroups\Utils\Response;
 use Pomo\Controllers\SettingsController;
-use Pomo\Controllers\SupportController;
 use Pomo\Controllers\SyncController;
 
 /**
  * PomoRouteHandler — gestionnaire unique pour toutes les routes /pomo/*
  *
  * Ph1A (POST /pomo/engagement) retirée — directive pomodoro #701, aucune donnée pomo-api transférée → 404.
- * Ph1B : POST /pomo/support                     — JWT
+ * Ph1B (POST /pomo/support) retirée — directive pomodoro #758, remplacée par POST /support → 404.
  * Ph2  : GET|POST /pomo/sessions, PUT|DELETE /pomo/sessions/{id}  — JWT
  *        GET|POST /pomo/tasks,    PUT|DELETE /pomo/tasks/{id}     — JWT
  *        GET|PUT  /pomo/settings                                   — JWT
@@ -51,8 +50,7 @@ class PomoRouteHandler extends BaseRouteHandler
         $extra  = isset($segments[3]);
 
         $isSync = in_array($action, ['sessions', 'tasks'], true);
-        $known  = ($action === 'support' && $id === null)
-               || ($action === 'settings' && $id === null)
+        $known  = ($action === 'settings' && $id === null)
                || ($isSync && !$extra);
         if (!$known) {
             Response::error('Endpoint non trouvé', null, 404);
@@ -65,7 +63,6 @@ class PomoRouteHandler extends BaseRouteHandler
         }
 
         match (true) {
-            $action === 'support'  && $method === 'POST' => (new SupportController())->submit($user),
             $action === 'settings' && $method === 'GET'  => (new SettingsController())->show($user),
             $action === 'settings' && $method === 'PUT'  => (new SettingsController())->replace($user),
             $isSync && $id === null && $method === 'GET'    => (new SyncController($action))->list($user),

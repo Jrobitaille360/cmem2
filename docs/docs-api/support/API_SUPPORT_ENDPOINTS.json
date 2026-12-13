@@ -2,14 +2,14 @@
   "module": {
     "name": "Support",
     "version": "1.0.0",
-    "description": "Service de support commun à toutes les applications JdB (directive pomodoro #743) : demandes de support, d'amélioration et de bogue envoyées par les applications clientes, avec l'app_id. Remplace POST /pomo/support, conservé en alias déprécié.",
+    "description": "Service de support commun à toutes les applications JdB (directive pomodoro #743) : demandes de support, d'amélioration et de bogue envoyées par les applications clientes, avec l'app_id. Remplace POST /pomo/support, retiré (404) par la directive pomodoro #758.",
     "generated": "2026-12-11",
     "base_path": "/support",
     "authentication": {
       "type": "JWT_BEARER",
       "header": "Authorization: Bearer {jwt_token}"
     },
-    "notes": "JWT seulement (pas d'envoi anonyme). app_id requis : champ app_id du corps, sinon ?app_id= en query, sinon en-tête X-App-Id (trim + minuscules) ; doit figurer dans la liste officielle des applications (AppRegistry : cmemweb, puzzle, xmgame, jesaisquand, carteouverte, kestyon, pomodoro). Limite : 5 demandes par heure et par compte, toutes applications confondues (alias /pomo/support compris). Courriel à l'équipe (sujet « [app_id] Type SUP-… ») et confirmation au courriel fourni ; un échec d'envoi n'empêche pas l'enregistrement. Coût nul : courriel et hébergement existants."
+    "notes": "JWT seulement (pas d'envoi anonyme). app_id requis : champ app_id du corps, sinon ?app_id= en query, sinon en-tête X-App-Id (trim + minuscules) ; doit figurer dans la liste officielle des applications (AppRegistry : cmemweb, puzzle, xmgame, jesaisquand, carteouverte, kestyon, pomodoro). Limite : 5 demandes par heure et par compte, toutes applications confondues. Courriel à l'équipe (sujet « [app_id] Type SUP-… ») et confirmation au courriel fourni ; un échec d'envoi n'empêche pas l'enregistrement. Coût nul : courriel et hébergement existants."
   },
   "endpoints": {
     "support": {
@@ -48,10 +48,10 @@
       ]
     }
   },
-  "deprecated_aliases": {
-    "POST /pomo/support": "Même contrat ({ email, message, infos } → 201 { reference_id }), app_id forcé à 'pomodoro'. Déprécié : retiré une fois la PWA Pomodoro basculée sur POST /support."
+  "removed_aliases": {
+    "POST /pomo/support": "Retiré (404) — directive pomodoro #758, la PWA Pomodoro appelle POST /support avec app_id=pomodoro."
   },
   "db_tables": {
-    "support_requests": "id, reference_id (SUP-AAAA-NNNNNN), app_id, kind, user_id (FK users CASCADE), email, message, infos JSON, created_at UTC — docs/20261211_support_requests.sql (reprise de pomo_support_requests, mêmes id)"
+    "support_requests": "id, reference_id (SUP-AAAA-NNNNNN), app_id, kind, user_id (FK users CASCADE), email, message, infos JSON, created_at UTC — docs/v-2-33-0/20261211_support_requests.sql (reprise de pomo_support_requests, mêmes id ; pomo_support_requests supprimée par docs/20261212_drop_pomo_support_requests.sql, #758)"
   }
 }

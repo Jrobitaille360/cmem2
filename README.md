@@ -327,7 +327,6 @@ Voir [docs/docs-api/ics/GUIDE.md](docs/docs-api/ics/GUIDE.md) pour la référenc
 
 | Méthode | Endpoint | Description | Auth |
 | --- | --- | --- | --- |
-| POST | `/pomo/support` | Alias déprécié de `POST /support` (`app_id=pomodoro`) | JWT |
 | GET, POST | `/pomo/sessions` | Sessions (delta `?since=`, ids client) | JWT |
 | PUT, DELETE | `/pomo/sessions/{id}` | Modifier / supprimer (tombstone) | JWT |
 | GET, POST | `/pomo/tasks` | Tâches (delta `?since=`, ids client, liens cmemweb, filtres `?cmemProjectId=` / `?cmemCalendarId=`) | JWT |
@@ -450,7 +449,7 @@ Voir [docs/docs-api/booking/GUIDE.md](docs/docs-api/booking/GUIDE.md) pour la r�
 | --- | --- | --- |
 | Core (auth_groups) | [docs/docs-api/core/API_ENDPOINTS.json](docs/docs-api/core/API_ENDPOINTS.json) | [docs/docs-api/core/GUIDE.md](docs/docs-api/core/GUIDE.md) |
 | ICS / CalDAV | [docs/docs-api/ics/API_ICS_ENDPOINTS.json](docs/docs-api/ics/API_ICS_ENDPOINTS.json) | [docs/docs-api/ics/GUIDE.md](docs/docs-api/ics/GUIDE.md) |
-| Pomo | [docs/docs-api/pomo/API_POMO_ENDPOINTS_v3_0_0.json](docs/docs-api/pomo/API_POMO_ENDPOINTS_v3_0_0.json) | [docs/docs-api/pomo/GUIDE.md](docs/docs-api/pomo/GUIDE.md) |
+| Pomo | [docs/docs-api/pomo/API_POMO_ENDPOINTS_v4_0_0.json](docs/docs-api/pomo/API_POMO_ENDPOINTS_v4_0_0.json) | [docs/docs-api/pomo/GUIDE.md](docs/docs-api/pomo/GUIDE.md) |
 | Quiz | [docs/docs-api/quiz/API_QUIZ_ENDPOINTS_v1_0_0.json](docs/docs-api/quiz/API_QUIZ_ENDPOINTS_v1_0_0.json) | [docs/docs-api/quiz/GUIDE.md](docs/docs-api/quiz/GUIDE.md) |
 | Items | [docs/docs-api/items/API_ITEMS_ENDPOINTS.json](docs/docs-api/items/API_ITEMS_ENDPOINTS.json) | [docs/docs-api/items/GUIDE.md](docs/docs-api/items/GUIDE.md) |
 | Contacts | [docs/docs-api/contacts/API_CONTACTS_ENDPOINTS.json](docs/docs-api/contacts/API_CONTACTS_ENDPOINTS.json) | [docs/docs-api/contacts/GUIDE.md](docs/docs-api/contacts/GUIDE.md) |

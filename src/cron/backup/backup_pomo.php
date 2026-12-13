@@ -29,7 +29,6 @@ $outFile   = "{$destDir}/cmem2_{$module}_{$stamp}.sql";
 
 // Tables existantes — ajouter ici au fur et à mesure
 $tables = [
-    'pomo_support_requests',
     'pomo_sessions',
     'pomo_tasks',
     'pomo_settings',

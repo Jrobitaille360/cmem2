@@ -9,6 +9,15 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Retiré
+
+- **BREAKING** — `POST /pomo/support` retiré (directive pomodoro #758) : la route répond `404`, avec ou sans JWT. La PWA Pomodoro appelle `POST /support` avec `app_id=pomodoro` depuis le 2026-12-12 (contrat et limite horaire inchangés). Contrôleur `Pomo\Controllers\SupportController` supprimé ; `AuthGroups\Controllers\SupportController::submit()` perd son paramètre `$forcedAppId`. Plugin pomo 4.0.0 (`API_POMO_ENDPOINTS_v4_0_0.json`, ex-`v3_0_0`).
+- Table `pomo_support_requests` supprimée (directive pomodoro #758) : migration `docs/20261212_drop_pomo_support_requests.sql` (`DROP TABLE IF EXISTS`). Plus écrite depuis v2.33.0, elle était vide en prod (vérifié le 2026-12-12). Retirée de l'export du compte (`GET /users/me/export`, section `pomo_support_requests`) et de `backup_pomo.php`. Docs `docs/docs-api/pomo/`, `docs/docs-api/support/`, `docs/entrypoints.md`, README. Tests `test_support.php`, `test_pomo_sync.php`, `test_user_export.php`.
+
+### Corrigé
+
+- OAuth CIMD : le document de métadonnées de Claude (`https://claude.ai/oauth/mcp-oauth-client-metadata`) était refusé (« grant_type non pris en charge ») parce qu'il déclare aussi `urn:ietf:params:oauth:grant-type:jwt-bearer` ; la connexion de Claude échouait en prod depuis v2.35.0. Les types en trop sont maintenant ignorés : `grant_types` doit contenir `authorization_code` et `response_types` doit contenir `code` (quand ces champs sont présents). Tests `test_mcp_cimd.php` (1.23 à 1.25).
+
 ---
 
 ## [2.35.0] — 2026-12-12

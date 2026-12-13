@@ -1,7 +1,7 @@
 {
     "name": "Pomo",
-    "version": "3.0.0",
-    "description": "Plugin Pomodoro — backend de la PWA (app_id pomodoro) : support (Ph1B), synchronisation sessions/tâches/paramètres (Ph2). Ph1A (/pomo/engagement) retirée en 3.0.0. Pas de Stripe ni de /pomo/stats.",
+    "version": "4.0.0",
+    "description": "Plugin Pomodoro — backend de la PWA (app_id pomodoro) : synchronisation sessions/tâches/paramètres (Ph2). Ph1A (/pomo/engagement) retirée en 3.0.0 ; Ph1B (/pomo/support) retirée en 4.0.0, remplacée par POST /support. Pas de Stripe ni de /pomo/stats.",
     "author": "CMEM Team",
     "namespace": "Pomo",
     "main_class": "Pomo\\PomoPlugin",
@@ -14,7 +14,6 @@
         "prefix": "/pomo",
         "public_routes": [],
         "auth_routes": [
-            "/pomo/support",
             "/pomo/sessions",
             "/pomo/tasks",
             "/pomo/settings"
@@ -25,7 +24,8 @@
             "../../../versions-old/v-2-32-0/20261210_pomo_sync_support.sql",
             "../../../v-2-33-0/20261211_drop_pomo_engagements.sql",
             "../../../v-2-33-0/20261211_pomo_tasks_cmem_links.sql",
-            "../../../v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql"
+            "../../../v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql",
+            "../../../20261212_drop_pomo_support_requests.sql"
         ],
         "migrations_path": "docs/docs-api/pomo/migrations/"
     }

@@ -1,14 +1,13 @@
 # Guide — Plugin Pomo (Pomodoro)
 
-Version 3.0.0 · Base URL : `/pomo`
+Version 4.0.0 · Base URL : `/pomo`
 
-> Référence complète : [API_POMO_ENDPOINTS_v3_0_0.json](API_POMO_ENDPOINTS_v3_0_0.json)
+> Référence complète : [API_POMO_ENDPOINTS_v4_0_0.json](API_POMO_ENDPOINTS_v4_0_0.json)
 
 ## Table des matières
 
 - [Vue d'ensemble](#vue-densemble)
 - [Authentification et CORS](#authentification-et-cors)
-- [Support (Ph1B)](#support-ph1b)
 - [Synchronisation (Ph2)](#synchronisation-ph2)
 - [Erreurs](#erreurs)
 - [Migrations](#migrations)
@@ -24,7 +23,7 @@ connexion active la synchronisation.
 | Phase | Contenu | Statut |
 | - | - | - |
 | Ph1A | Engagement public (waitlist, sondage) | Retirée en 3.0.0 (directive #701) — `POST /pomo/engagement` → 404, aucune donnée `pomo-api` transférée |
-| Ph1B | Support (formulaire, courriels équipe et confirmation) | **Actif** |
+| Ph1B | Support (formulaire, courriels équipe et confirmation) | Retirée en 4.0.0 (directive #758) — `POST /pomo/support` → 404, remplacée par `POST /support` avec `app_id=pomodoro` ([support/GUIDE.md](../support/GUIDE.md)) |
 | Ph2 | Sync sessions, tâches, paramètres | **Actif** |
 | Ph3 | Abonnements Stripe | Abandonnée — non implémentée |
 
@@ -44,44 +43,6 @@ visible dans `GET /users/me/apps`), renouvellement par `POST /auth/refresh`.
 Origines CORS acceptées : `https://pomodoro.journauxdebord.com` (dev et prod),
 `http://localhost:5173` (serveur Vite, dev seulement). `If-Unmodified-Since` fait partie
 des en-têtes autorisés.
-
----
-
-## Support (Ph1B)
-
-### POST /pomo/support
-
-> **Déprécié** (directive pomodoro #743) : alias de `POST /support` avec `app_id=pomodoro`
-> (voir [support/GUIDE.md](../support/GUIDE.md)). Contrat inchangé, stockage dans
-> `support_requests`, limite horaire partagée. Basculer sur `POST /support`.
-
-```json
-{
-  "email": "alice@example.com",
-  "message": "La minuterie se fige après 25 minutes.",
-  "infos": {
-    "platform": "web",
-    "app_version": "2.0.0",
-    "locale": "fr_CA",
-    "timezone": "America/Montreal"
-  }
-}
-```
-
-| Champ | Requis | Notes |
-| - | - | - |
-| `email` | Oui | Courriel de contact valide, ≤ 254 |
-| `message` | Oui | ≤ 5000 caractères |
-| `infos` | Non | Objet libre, ≤ 4 Kio en JSON |
-
-Réponse `201` :
-
-```json
-{ "success": true, "message": "Demande de support reçue", "data": { "reference_id": "SUP-2026-000042" } }
-```
-
-Un courriel part à l'équipe et une confirmation au courriel fourni. Limite : 5 demandes
-par heure et par compte (`429`).
 
 ---
 
@@ -218,11 +179,10 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 | Code | Signification |
 | - | - |
 | 401 | JWT absent ou invalide |
-| 404 | Ressource inconnue, supprimée ou d'un autre compte ; route hors contrat (`/pomo/engagement`, `/pomo/stats`, `/pomo/stripe/webhook`) |
+| 404 | Ressource inconnue, supprimée ou d'un autre compte ; route hors contrat (`/pomo/engagement`, `/pomo/support`, `/pomo/stats`, `/pomo/stripe/webhook`) |
 | 405 | Méthode non prise en charge sur une route existante |
 | 409 | Conflit `If-Unmodified-Since`, id pris, ressource supprimée |
 | 422 | Validation — détail dans `errors[{ field, code, message }]` |
-| 429 | Trop de demandes de support |
 
 ---
 
@@ -231,7 +191,8 @@ Document JSON opaque pour le serveur (objet, ≤ 64 Kio), renvoyé tel quel avec
 | Fichier | Description |
 | - | - |
 | [migrations/001_pomo_engagement.sql](migrations/001_pomo_engagement.sql) | `pomo_engagements` (Ph1A) — historique, retirée |
-| `docs/versions-old/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests`, `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
+| `docs/versions-old/v-2-32-0/20261210_pomo_sync_support.sql` | `pomo_support_requests` (supprimée en 4.0.0), `pomo_sessions`, `pomo_tasks`, `pomo_settings` |
 | `docs/v-2-33-0/20261211_drop_pomo_engagements.sql` | `DROP TABLE pomo_engagements` (3.0.0) |
 | `docs/v-2-33-0/20261211_pomo_tasks_cmem_links.sql` | `pomo_tasks.cmem_project_id`, `cmem_task_id` |
 | `docs/v-2-33-0/20261212_pomo_tasks_cmem_calendar.sql` | `pomo_tasks.cmem_calendar_id` |
+| `docs/20261212_drop_pomo_support_requests.sql` | `DROP TABLE pomo_support_requests` (4.0.0) |

@@ -272,14 +272,13 @@ Deux modes complémentaires :
 | 8 | `puzzle_shared_pieces`      |
 | 9 | `puzzle_shared_events`      |
 
-### backup_pomo.php (4 tables)
+### backup_pomo.php (3 tables)
 
 | # | Table |
 | - | - |
-| 1 | `pomo_support_requests` |
-| 2 | `pomo_sessions` |
-| 3 | `pomo_tasks` |
-| 4 | `pomo_settings` |
+| 1 | `pomo_sessions` |
+| 2 | `pomo_tasks` |
+| 3 | `pomo_settings` |
 
 ---
 

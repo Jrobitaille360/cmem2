@@ -11,8 +11,8 @@ use PDO;
 
 /**
  * SupportController — POST /support, service de support commun aux applications JdB
- * (directive pomodoro #743). Reprend le contrat de POST /pomo/support (#690), qui devient
- * un alias (app_id forcé à « pomodoro »).
+ * (directive pomodoro #743). Reprend le contrat de POST /pomo/support (#690), retiré en
+ * faveur de cette route (directive pomodoro #758).
  *
  * JWT requis. Corps { app_id, email, message, kind?, infos? } ; app_id aussi en query ou
  * en-tête X-App-Id, et doit figurer dans AppRegistry. Réponse 201 { reference_id }
@@ -42,8 +42,7 @@ class SupportController
         $this->db = \Database::getInstance()->getConnection();
     }
 
-    /** @param string|null $forcedAppId app_id imposé par un alias (ex. /pomo/support) */
-    public function submit(array $user, ?string $forcedAppId = null): void
+    public function submit(array $user): void
     {
         LoggingMiddleware::logEntry();
         $userId  = (int) $user['user_id'];
@@ -57,7 +56,7 @@ class SupportController
         $infos   = $input['infos'] ?? null;
 
         $errors = [];
-        $appId  = $forcedAppId ?? AppRegistry::fromRequest(['app_id' => $input['app_id'] ?? ($_GET['app_id'] ?? null)]);
+        $appId  = AppRegistry::fromRequest(['app_id' => $input['app_id'] ?? ($_GET['app_id'] ?? null)]);
         if ($appId === null) {
             $errors[] = ['field' => 'app_id', 'code' => 'required', 'message' => 'app_id est requis (corps, query ou en-tête X-App-Id)'];
         } elseif (!AppRegistry::isKnown($appId)) {
