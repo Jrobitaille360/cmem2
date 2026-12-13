@@ -93,6 +93,7 @@ php private/tests/test_pseudo.php
 php private/tests/test_public.php
 php private/tests/test_projets.php
 php private/tests/test_projets_e2e.php
+php private/tests/test_projets_casing.php
 php private/tests/test_push.php
 php private/tests/test_reminders.php
 php private/tests/test_reminders_cron.php

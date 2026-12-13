@@ -370,8 +370,9 @@ restitués par tous les `GET` (détail, liste, corbeille) ; `null` par défaut. 
 en clair, même quand `enc_alg` est renseigné. Le serveur ne déduit rien de ces compteurs :
 `percent_complete` reste fourni par le client.
 
-Les tâches de projet (`/projets/*`) portent les mêmes compteurs en camelCase
-(`estimatedPomodoros`, `completedPomodoros`).
+Les tâches de projet (`/projets/*`) portent les mêmes compteurs, sous les mêmes noms
+snake_case depuis la directive #776 (camelCase `estimatedPomodoros` / `completedPomodoros`
+encore servi pendant la transition, déprécié).
 
 ### Chiffrement de bout en bout des tâches
 

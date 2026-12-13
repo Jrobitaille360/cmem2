@@ -1,7 +1,7 @@
 {
   "plugin": {
     "name": "Projets",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Gestion de projet — tâches, hiérarchie (parentId), dépendances (dependsOn[]), round-trip JSON, export .ics VEVENT",
     "generated": "2026-07-21",
     "base_path": "/projets",
@@ -10,6 +10,24 @@
       "header": "Authorization: Bearer {jwt_token}"
     },
     "notes": "Toutes les routes exigent un JWT valide et sont scopées au propriétaire du projet (user_id).",
+    "casse_des_champs": {
+      "directive": "pomodoro #776 — casse cible snake_case, noms alignés sur les VTODO de /calendars/{id}/todos",
+      "transition": "Depuis la version suivant v2.36.0, toute tâche renvoyée (POST, PATCH, GET détail / liste / corbeille, export.json) porte les deux casses, de même valeur. En entrée (POST, PATCH, import.json), les deux casses sont acceptées ; si les deux sont présentes, la clé snake_case l'emporte. Le camelCase est DÉPRÉCIÉ : son retrait (BREAKING) sera annoncé par directives à cmem_web et pomodoro avant livraison.",
+      "correspondance": {
+        "percent_complete": "percentComplete",
+        "estimated_pomodoros": "estimatedPomodoros",
+        "completed_pomodoros": "completedPomodoros",
+        "enc_alg": "encAlg",
+        "enc_iv": "encIv",
+        "is_all_day": "allDay",
+        "completed": "completedAt",
+        "created_at": "createdAt",
+        "parent_id": "parentId",
+        "depends_on": "dependsOn — éléments {task_id, type, lag_days} ↔ {taskId, type, lagDays}"
+      },
+      "inchanges": "id, title, description, status, priority, dtstart, due, sequence, assignee, url, categories, notifications (déjà identiques dans les deux familles).",
+      "updatedAt": "Conservé (hors dépréciation) : jeton ISO 8601 UTC de If-Unmodified-Since, commun à toute l'API (événements, journaux, calendriers, todos). updated_at est ajouté en plus, valeur brute de la base comme sur les VTODO."
+    },
     "chiffrement_e2e": {
       "directive": "pomodoro #775 — même contrat que les VTODO (docs/docs-api/ics/GUIDE.md, « Chiffrement de bout en bout des tâches »)",
       "champs": "encAlg / encIv (alias d'entrée enc_alg / enc_iv) : string ≤ 32 ou null. Acceptés en POST /projets/projects/{id}/tasks et PATCH /projets/tasks/{id} (omis = inchangés, null explicite = retour au clair) ; restitués par tous les GET (détail, liste, corbeille) et par export.json ; lus à l'import JSON. 400 si non chaîne ou > 32 caractères (422 à l'import JSON).",

@@ -156,6 +156,13 @@ Constat du 2026-11-08 (directives #234 et #235).
 `POST /projets/projects/{id}/tasks` (création) et `PATCH /projets/tasks/{id}` (champs partiels).
 Le projet est porté par l'URL : aucun champ `project` dans le corps.
 
+> **Casse (directive #776)** : la cible est le snake_case des VTODO (`percent_complete`,
+> `is_all_day`, `completed`, `parent_id`, `depends_on[{task_id, type, lag_days}]`, etc.). Pendant
+> la transition, les réponses portent les deux casses et les entrées acceptent les deux (le
+> snake_case l'emporte) ; le camelCase du tableau ci-dessous est **déprécié**. `updatedAt`
+> (jeton ISO UTC de `If-Unmodified-Since`) reste servi. Correspondance complète :
+> `casse_des_champs` dans `API_PROJETS_ENDPOINTS.json`.
+
 | Champ | Type / borne | Validation |
 | - | - | - |
 | `title` | string, `VARCHAR(2000)` | requis à la création, non vide en `PATCH` (`422`) |

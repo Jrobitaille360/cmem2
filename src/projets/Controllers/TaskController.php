@@ -72,12 +72,13 @@ class TaskController
     }
 
     /**
-     * Compteurs Pomodoro (#774) et chiffrement E2E enc_alg / enc_iv (#775) :
-     * accepte camelCase (contrat §6) et snake_case, normalise en camelCase dans $data.
+     * Casse uniformisée (#776), compteurs Pomodoro (#774) et chiffrement E2E (#775) :
+     * accepte camelCase (contrat §6, déprécié) et snake_case, normalise en camelCase dans $data.
      * Envoie un 400 et retourne null si invalide.
      */
-    private function preparePomodoros(array $data): ?array
+    private function prepareInput(array $data): ?array
     {
+        $data  = Task::normalizeInput($data);
         $check = PomodoroCounters::extract($data, true);
         $enc   = Task::prepareEncryption($data);
         if ($check['errors'] || $enc['errors']) {
@@ -126,7 +127,7 @@ class TaskController
             Response::error('title requis', null, 422);
             return;
         }
-        $data = $this->preparePomodoros($data);
+        $data = $this->prepareInput($data);
         if ($data === null) { return; }
         if ($err = $this->validateRefs($projectId, $data)) {
             Response::error($err, null, 422);
@@ -193,7 +194,7 @@ class TaskController
             Response::error('title ne peut pas être vide', null, 422);
             return;
         }
-        $data = $this->preparePomodoros($data);
+        $data = $this->prepareInput($data);
         if ($data === null) { return; }
         if ($err = $this->validateRefs((int) $project['id'], $data)) {
             Response::error($err, null, 422);

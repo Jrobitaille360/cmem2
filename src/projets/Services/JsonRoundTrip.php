@@ -55,6 +55,11 @@ final class JsonRoundTrip
         }
         $rows = $payload['tasks'] ?? [];
         if (!is_array($rows)) { throw new \RuntimeException('tasks absent ou invalide'); }
+        // Casse uniformisée (#776) : tâches snake_case ou double casse → contrat camelCase interne.
+        $rows = array_map(
+            static fn($r) => is_array($r) ? \Projets\Models\Task::normalizeInput($r) : $r,
+            $rows
+        );
 
         $idsExistants = []; $titresExistants = [];
         foreach ($tachesCmem2 as $t) {

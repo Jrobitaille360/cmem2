@@ -230,6 +230,48 @@ class Task extends BaseModel
         return ['data' => $data, 'error' => null];
     }
 
+    /**
+     * Casse uniformisée (#776) : nom snake_case (= nom VTODO) => nom camelCase du contrat §6.
+     * Pendant la transition, les deux formes sont servies en sortie et acceptées en entrée ;
+     * le camelCase est déprécié. updatedAt (jeton ISO UTC de If-Unmodified-Since) reste servi.
+     */
+    public const SNAKE_TO_CAMEL = [
+        'percent_complete'    => 'percentComplete',
+        'estimated_pomodoros' => 'estimatedPomodoros',
+        'completed_pomodoros' => 'completedPomodoros',
+        'enc_alg'             => 'encAlg',
+        'enc_iv'              => 'encIv',
+        'is_all_day'          => 'allDay',
+        'completed'           => 'completedAt',
+        'parent_id'           => 'parentId',
+        'depends_on'          => 'dependsOn',
+    ];
+
+    /**
+     * Normalise une tâche reçue (requête ou import JSON) vers le contrat camelCase interne.
+     * Clé snake_case présente = elle l'emporte sur la jumelle camelCase ; depends_on[] accepte
+     * task_id / lag_days. created_at / updated_at (lecture seule) sont retirés.
+     */
+    public static function normalizeInput(array $data): array
+    {
+        foreach (self::SNAKE_TO_CAMEL as $snake => $camel) {
+            if (!array_key_exists($snake, $data)) { continue; }
+            $data[$camel] = $data[$snake];
+            unset($data[$snake]);
+        }
+        if (isset($data['dependsOn']) && is_array($data['dependsOn'])) {
+            $data['dependsOn'] = array_map(static function ($d) {
+                if (!is_array($d)) { return $d; }
+                foreach (['task_id' => 'taskId', 'lag_days' => 'lagDays'] as $s => $c) {
+                    if (array_key_exists($s, $d)) { $d[$c] = $d[$s]; unset($d[$s]); }
+                }
+                return $d;
+            }, $data['dependsOn']);
+        }
+        unset($data['created_at'], $data['updated_at']);
+        return $data;
+    }
+
     /** Longueur max de enc_alg / enc_iv — alignée sur VARCHAR(32) et TodoController. */
     public const ENC_FIELD_MAX = 32;
 
@@ -367,7 +409,7 @@ class Task extends BaseModel
     private function rowToContract(array $row, array $dependsOn): array
     {
         $notifs = \AuthGroups\Services\ReminderList::normalize($row['notifications'] ?? null);
-        return [
+        $contract = [
             'id'                 => (int) $row['id'],
             'title'              => $row['title'],
             'description'        => $row['description'],
@@ -392,5 +434,17 @@ class Task extends BaseModel
             'categories'         => $row['categories'] !== null ? (json_decode($row['categories'], true) ?? []) : [],
             'notifications'      => $notifs,
         ];
+
+        // Casse uniformisée (#776) : jumelles snake_case (noms VTODO), même valeur.
+        foreach (self::SNAKE_TO_CAMEL as $snake => $camel) {
+            $contract[$snake] = $contract[$camel];
+        }
+        $contract['depends_on'] = array_map(
+            fn($d) => ['task_id' => $d['taskId'], 'type' => $d['type'], 'lag_days' => $d['lagDays']],
+            $dependsOn
+        );
+        $contract['created_at'] = $contract['createdAt'];
+        $contract['updated_at'] = $row['updated_at'];
+        return $contract;
     }
 }
