@@ -163,6 +163,8 @@ Le projet est porté par l'URL : aucun champ `project` dans le corps.
 | `status` | `NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED` | enum SQL |
 | `priority` | entier 0-9 (RFC 5545, 0 = indéfini, 1 = haute) | `0..9` à l'import JSON |
 | `percentComplete` | entier 0-100 | `0..100` à l'import JSON |
+| `estimatedPomodoros` | entier 0-65 535 ou `null` (alias `estimated_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
+| `completedPomodoros` | entier 0-65 535 ou `null` (alias `completed_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
 | `categories` | tableau de chaînes | stocké en JSON |
 | `parentId` | id d'une tâche du **même projet** | `422` sinon, cycle → `422` |
 | `dependsOn` | `[{taskId, type, lagDays}]`, `type` ∈ `FS`, `SS`, `FF`, `SF` | voir ci-dessous |

@@ -181,6 +181,11 @@ final class JsonRoundTrip
         if (isset($t['percentComplete']) && ($t['percentComplete'] < 0 || $t['percentComplete'] > 100)) {
             throw new \RuntimeException('percentComplete hors 0..100');
         }
+        foreach (['estimatedPomodoros', 'completedPomodoros'] as $k) {
+            if (isset($t[$k]) && (!is_int($t[$k]) || $t[$k] < 0 || $t[$k] > \ICS\Utils\PomodoroCounters::MAX)) {
+                throw new \RuntimeException("{$k} doit être un entier entre 0 et " . \ICS\Utils\PomodoroCounters::MAX . ' ou null');
+            }
+        }
         if (!isset($t['title']) || $t['title'] === '') {
             throw new \RuntimeException('title requis');
         }

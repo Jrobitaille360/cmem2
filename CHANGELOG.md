@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Compteurs Pomodoro sur les tâches (directive pomodoro #774) : colonnes `estimated_pomodoros` / `completed_pomodoros` (`SMALLINT UNSIGNED`, `NULL` par défaut) sur `calendar_todos`, migration `docs/20261213_calendar_todos_pomodoros.sql`. Acceptés sur `POST`/`PUT`/`PATCH` et restitués par tous les `GET` (détail, liste, corbeille) de `/calendars/{id}/todos` (snake_case) et de `/projets/*` (`estimatedPomodoros` / `completedPomodoros`, alias snake_case acceptés en entrée). Omis = inchangés, `null` explicite = remis à `null`, `400` si négatif ou non entier. Toujours en clair, même quand `enc_alg` est renseigné ; aucune logique serveur sur `percent_complete`. Inclus dans l'export/import JSON de projet (`422` si invalide) et dans l'export `GET /calendars/{id}/ics` (`X-POMODORO-ESTIMATED` / `X-POMODORO-COMPLETED`). Helper partagé `ICS\Utils\PomodoroCounters`. Docs `API_PROJETS_ENDPOINTS.json` (1.1.0), `docs/docs-api/ics/GUIDE.md`, `API_ICS_ENDPOINTS.json`, `docs/entrypoints.md`. Test `test_pomodoro_counters.php` (72 assertions).
+
 ---
 
 ## [2.36.0] — 2026-12-12

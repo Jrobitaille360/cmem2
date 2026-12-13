@@ -48,6 +48,8 @@ class CalendarTodo extends BaseModel
     public $isAllDay;
     public $clearEncAlg = false;    // true = remise à NULL explicite (retour au clair)
     public $clearEncIv  = false;    // true = remise à NULL explicite (retour au clair)
+    /** Compteurs Pomodoro (#774) : colonne => int|null, uniquement les champs fournis (null = remise à NULL). */
+    public array $pomodoros = [];
 
     public function __construct()
     {
@@ -82,8 +84,8 @@ class CalendarTodo extends BaseModel
                 (calendar_id, user_id, uid, title, description, enc_alg, enc_iv, due, dtstart, completed,
                  status, priority, percent_complete, location, categories, url,
                  related_to, recurrence_rule, organizer_email, organizer_name, attendees, sequence, timezone, is_all_day,
-                 notifications)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 notifications, estimated_pomodoros, completed_pomodoros)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ");
 
         $stmt->execute([
@@ -112,6 +114,8 @@ class CalendarTodo extends BaseModel
             $this->timezone ?? 'America/Montreal',
             isset($this->isAllDay) ? (int)(bool)$this->isAllDay : 0,
             \AuthGroups\Services\ReminderList::toStorage(is_array($this->notifications) ? $this->notifications : null),
+            $this->pomodoros['estimated_pomodoros'] ?? null,
+            $this->pomodoros['completed_pomodoros'] ?? null,
         ]);
 
         $id = (int)$this->getDb()->lastInsertId();
@@ -161,6 +165,14 @@ class CalendarTodo extends BaseModel
         if ($this->notificationsSet) {
             $fields[] = 'notifications = ?';
             $params[] = \AuthGroups\Services\ReminderList::toStorage($this->notifications);
+        }
+
+        // Compteurs Pomodoro (#774) : présents = écrits, y compris NULL explicite.
+        foreach ($this->pomodoros as $col => $val) {
+            if (array_key_exists($col, \ICS\Utils\PomodoroCounters::FIELDS)) {
+                $fields[] = "$col = ?";
+                $params[] = $val;
+            }
         }
 
         // Chiffrement E2E : remise à NULL explicite = retour au clair.
@@ -300,6 +312,11 @@ class CalendarTodo extends BaseModel
         }
         if (isset($row['percent_complete'])) {
             $row['percent_complete'] = (int) $row['percent_complete'];
+        }
+        foreach (array_keys(\ICS\Utils\PomodoroCounters::FIELDS) as $col) {
+            if (array_key_exists($col, $row)) {
+                $row[$col] = \ICS\Utils\PomodoroCounters::toOutput($row[$col]);
+            }
         }
         if (isset($row['updated_at'])) {
             $row['updatedAt'] = \AuthGroups\Utils\DateHelper::toIso8601Utc($row['updated_at']);

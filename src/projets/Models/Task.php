@@ -11,7 +11,7 @@ use PDO;
  *
  * Convertit entre les colonnes DB (snake_case) et le contrat de tâche §6
  * (camelCase) : id, title, description, status, priority, percentComplete,
- * dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
+ * estimatedPomodoros, completedPomodoros, dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
  * parentId, dependsOn[], assignee, url, categories[], notifications.
  */
 class Task extends BaseModel
@@ -167,8 +167,9 @@ class Task extends BaseModel
             'INSERT INTO calendar_todos
                 (calendar_id, user_id, project_id, parent_id, uid, title, description,
                  dtstart, due, all_day, status, priority, percent_complete, assignee,
-                 url, categories, notifications, sequence, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
+                 url, categories, notifications, sequence, estimated_pomodoros, completed_pomodoros,
+                 created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
         );
         $stmt->execute([
             $calendarId,
@@ -189,6 +190,8 @@ class Task extends BaseModel
             isset($data['categories']) ? json_encode(array_values($data['categories'])) : null,
             \AuthGroups\Services\ReminderList::toStorage($data['notifications'] ?? null),
             (int) ($data['sequence'] ?? 0),
+            $data['estimatedPomodoros'] ?? null,
+            $data['completedPomodoros'] ?? null,
         ]);
         $id = (int) $this->getDb()->lastInsertId();
 
@@ -238,6 +241,9 @@ class Task extends BaseModel
             'assignee'           => 'assignee',
             'url'                => 'url',
             'sequence'           => 'sequence',
+            // Compteurs Pomodoro (#774) — validés par le contrôleur (int ≥ 0 ou null).
+            'estimatedPomodoros' => 'estimated_pomodoros',
+            'completedPomodoros' => 'completed_pomodoros',
         ];
         $sets = []; $params = [];
         foreach ($colMap as $field => $col) {
@@ -335,6 +341,8 @@ class Task extends BaseModel
             'status'             => $row['status'],
             'priority'           => (int) $row['priority'],
             'percentComplete'    => (int) $row['percent_complete'],
+            'estimatedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['estimated_pomodoros'] ?? null),
+            'completedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['completed_pomodoros'] ?? null),
             'dtstart'            => $row['dtstart'],
             'due'                => $row['due'],
             'allDay'             => (bool) $row['all_day'],

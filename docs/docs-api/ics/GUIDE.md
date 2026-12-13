@@ -353,10 +353,25 @@ PUT    /calendars/12/events/45/occurrences?occurrence_date=2026-08-18
 | `due` | date \| datetime | Échéance DUE |
 | `status` | string | `NEEDS-ACTION` \| `IN-PROCESS` \| `COMPLETED` \| `CANCELLED` |
 | `percent_complete` | integer 0–100 | Avancement |
+| `estimated_pomodoros` | integer 0–65 535 \| `null` | Pomodoros prévus (`X-POMODORO-ESTIMATED` à l'export) |
+| `completed_pomodoros` | integer 0–65 535 \| `null` | Pomodoros faits (`X-POMODORO-COMPLETED` à l'export) |
 | `priority` | integer 0–9 | Priorité |
 | `recurrence_rule` | string | RRULE valide |
 | `enc_alg` | string, max 32 | Algorithme de chiffrement client. `null` = tâche en clair |
 | `enc_iv` | string, max 32 | Vecteur d'initialisation base64 |
+
+### Compteurs Pomodoro
+
+> Directive pomodoro #774
+
+`estimated_pomodoros` et `completed_pomodoros` sont acceptés sur `POST`, `PUT` et `PATCH`, et
+restitués par tous les `GET` (détail, liste, corbeille) ; `null` par défaut. Omis = inchangés,
+`null` explicite = remis à `null`. Valeur négative, décimale ou non entière → `400`. Toujours
+en clair, même quand `enc_alg` est renseigné. Le serveur ne déduit rien de ces compteurs :
+`percent_complete` reste fourni par le client.
+
+Les tâches de projet (`/projets/*`) portent les mêmes compteurs en camelCase
+(`estimatedPomodoros`, `completedPomodoros`).
 
 ### Chiffrement de bout en bout des tâches
 
@@ -367,7 +382,8 @@ serveur dépositaire d'octets opaques. Quand `enc_alg` est renseigné, seuls **`
 `description`** sont chiffrés ; le serveur ne leur applique **aucune** transformation.
 
 Restent en clair, et doivent le rester : `due`, `dtstart`, `status`, `priority`,
-`percent_complete`, `categories`, `recurrence_rule`, `calendar_id`, `uid`. Le Gantt, le Kanban,
+`percent_complete`, `estimated_pomodoros`, `completed_pomodoros`, `categories`,
+`recurrence_rule`, `calendar_id`, `uid`. Le Gantt, le Kanban,
 les rappels push et les échéances s'appuient dessus.
 
 `enc_alg` / `enc_iv` sont acceptés sur `POST`, `PUT` et `PATCH`, et restitués par tous les `GET`

@@ -512,6 +512,14 @@ class IcsGenerator
         $pct = isset($todo['percent_complete']) ? (int)$todo['percent_complete'] : 0;
         $vtodo->add('PERCENT-COMPLETE', (string)$pct);
 
+        // Compteurs Pomodoro (#774) — propriétés X- facultatives, en clair.
+        if (isset($todo['estimated_pomodoros'])) {
+            $vtodo->add('X-POMODORO-ESTIMATED', (string)(int)$todo['estimated_pomodoros']);
+        }
+        if (isset($todo['completed_pomodoros'])) {
+            $vtodo->add('X-POMODORO-COMPLETED', (string)(int)$todo['completed_pomodoros']);
+        }
+
         if (!empty($todo['categories'])) {
             $cats = is_string($todo['categories'])
                 ? json_decode($todo['categories'], true)

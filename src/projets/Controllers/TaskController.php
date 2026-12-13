@@ -4,6 +4,7 @@ namespace Projets\Controllers;
 
 use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Utils\Response;
+use ICS\Utils\PomodoroCounters;
 use Projets\Models\Project;
 use Projets\Models\Task;
 use Projets\Services\GraphValidator;
@@ -70,6 +71,26 @@ class TaskController
         return null;
     }
 
+    /**
+     * Compteurs Pomodoro (#774) : accepte camelCase (contrat §6) et snake_case,
+     * normalise en camelCase dans $data. Envoie un 400 et retourne null si invalide.
+     */
+    private function preparePomodoros(array $data): ?array
+    {
+        $check = PomodoroCounters::extract($data, true);
+        if ($check['errors']) {
+            Response::error('Données invalides', $check['errors'], 400);
+            return null;
+        }
+        foreach (PomodoroCounters::FIELDS as $col => [$snake, $camel]) {
+            unset($data[$snake], $data[$camel]);
+            if (array_key_exists($col, $check['values'])) {
+                $data[$camel] = $check['values'][$col];
+            }
+        }
+        return $data;
+    }
+
     private function pdo(): \PDO
     {
         require_once dirname(__DIR__, 3) . '/src/auth_groups/database.php';
@@ -102,6 +123,8 @@ class TaskController
             Response::error('title requis', null, 422);
             return;
         }
+        $data = $this->preparePomodoros($data);
+        if ($data === null) { return; }
         if ($err = $this->validateRefs($projectId, $data)) {
             Response::error($err, null, 422);
             return;
@@ -167,6 +190,8 @@ class TaskController
             Response::error('title ne peut pas être vide', null, 422);
             return;
         }
+        $data = $this->preparePomodoros($data);
+        if ($data === null) { return; }
         if ($err = $this->validateRefs((int) $project['id'], $data)) {
             Response::error($err, null, 422);
             return;

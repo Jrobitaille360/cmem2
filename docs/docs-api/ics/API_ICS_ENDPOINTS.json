@@ -481,7 +481,7 @@
         "enc_iv": "string ou null (optional, max 32) - Vecteur d'initialisation base64 (12 octets → 16 caractères). null = tâche en clair",
         "regle_de_non_transformation": "Quand enc_alg est renseigné, title et description contiennent du base64 opaque. Le serveur n'applique aucune transformation : ni strip_tags, ni htmlspecialchars, ni purificateur HTML, ni normalisation d'espaces. Un seul octet modifié rend la tâche définitivement indéchiffrable (AES-GCM échoue à l'authentification, aucune récupération partielle possible).",
         "longueurs": "title jusqu'à 2 000 caractères, description jusqu'à 16 000 000 caractères (le base64 gonfle d'environ 4/3). Encodage utf8mb4 : l'alphabet base64 (A-Za-z0-9+/=) traverse intact.",
-        "metadonnees_en_clair": "due, dtstart, status, priority, percent_complete, categories, recurrence_rule, calendar_id, uid restent en clair et exploitables par l'API (Gantt, Kanban, rappels push, échéances).",
+        "metadonnees_en_clair": "due, dtstart, status, priority, percent_complete, estimated_pomodoros, completed_pomodoros, categories, recurrence_rule, calendar_id, uid restent en clair et exploitables par l'API (Gantt, Kanban, rappels push, échéances).",
         "interdits_serveur": "Aucun endpoint ne déchiffre, n'indexe ni ne résume une tâche dont enc_alg est renseigné (recherche, export, IA, notifications, courriels). Un rappel push portant sur une tâche chiffrée affiche un libellé générique — jamais le titre, jamais le blob."
       },
       "routes": [
@@ -502,6 +502,8 @@
             "status": "string (optional) - NEEDS-ACTION | IN-PROCESS | COMPLETED | CANCELLED (défaut: NEEDS-ACTION)",
             "priority": "integer (optional) - 0=non défini, 1=haute, 5=normale, 9=basse",
             "percent_complete": "integer (optional) - 0–100",
+            "estimated_pomodoros": "integer 0-65535 ou null (optional, défaut null) - Pomodoros prévus (directive pomodoro #774). Toujours en clair. 400 si négatif ou non entier. Export ICS : X-POMODORO-ESTIMATED",
+            "completed_pomodoros": "integer 0-65535 ou null (optional, défaut null) - Pomodoros faits (directive pomodoro #774). Toujours en clair. 400 si négatif ou non entier. Export ICS : X-POMODORO-COMPLETED",
             "location": "string (optional)",
             "categories": "array of strings (optional)",
             "url": "string (optional)",
@@ -528,6 +530,8 @@
             "status": "NEEDS-ACTION|IN-PROCESS|COMPLETED|CANCELLED (optional)",
             "priority": "integer 0-9 (optional)",
             "percent_complete": "integer 0-100 (optional)",
+            "estimated_pomodoros": "integer 0-65535 ou null (optional) - omis = inchangé, null = remis à null (#774)",
+            "completed_pomodoros": "integer 0-65535 ou null (optional) - omis = inchangé, null = remis à null (#774)",
             "categories": "array (optional)",
             "recurrence_rule": "string (optional)",
             "is_all_day": "boolean (optional)",
@@ -580,6 +584,8 @@
             "status": "string (optional)",
             "priority": "integer (optional)",
             "percent_complete": "integer (optional)",
+            "estimated_pomodoros": "integer 0-65535 ou null (optional) - omis = inchangé, null = remis à null ; 400 si négatif ou non entier (#774)",
+            "completed_pomodoros": "integer 0-65535 ou null (optional) - omis = inchangé, null = remis à null ; 400 si négatif ou non entier (#774)",
             "recurrence_rule": "string (optional) - Règle de récurrence RRULE valide (RFC 5545 §3.8.5.4)"
           },
           "headers": {
