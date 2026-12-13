@@ -103,15 +103,14 @@ final class ClientMetadataDocument
                 return 'Document de métadonnées : URL de retour non autorisée.';
             }
         }
-        foreach ((array) ($doc['grant_types'] ?? []) as $g) {
-            if (!in_array($g, ['authorization_code', 'refresh_token'], true)) {
-                return 'Document de métadonnées : grant_type non pris en charge.';
-            }
+        // Le document déclare ce que le client sait faire, pas ce qu'il exige : les types en
+        // trop (ex. jwt-bearer chez Claude) sont ignorés, /oauth/token les refuse de toute façon.
+        // Seul le flux réellement utilisé doit y figurer.
+        if (isset($doc['grant_types']) && !in_array('authorization_code', (array) $doc['grant_types'], true)) {
+            return 'Document de métadonnées : grant_type authorization_code requis.';
         }
-        foreach ((array) ($doc['response_types'] ?? []) as $r) {
-            if ($r !== 'code') {
-                return 'Document de métadonnées : response_type non pris en charge.';
-            }
+        if (isset($doc['response_types']) && !in_array('code', (array) $doc['response_types'], true)) {
+            return 'Document de métadonnées : response_type code requis.';
         }
         $name = isset($doc['client_name']) && is_string($doc['client_name']) ? mb_substr(trim($doc['client_name']), 0, 255) : null;
         return ['client_name' => $name ?: null, 'redirect_uris' => array_values(array_unique($uris))];
