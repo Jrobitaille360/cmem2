@@ -24,6 +24,10 @@ final class SyncSchema
                 'startedAt'       => ['col' => 'started_at',       'type' => 'datetime', 'required' => true],
                 'endedAt'         => ['col' => 'ended_at',         'type' => 'datetime', 'nullable' => true,  'default' => null],
                 'status'          => ['col' => 'status',           'type' => 'string',   'max' => 32,         'default' => ''],
+                // Tâche cmemweb liée (directive pomodoro #778) — « project:<id> » ou « todo:<id> »,
+                // non vérifiée contre /projets ni /calendars (ordre de synchro libre).
+                'cmemTaskKey'     => ['col' => 'cmem_task_key',    'type' => 'string',   'nullable' => true,  'max' => 32,
+                                      'pattern' => '/^(project|todo):[1-9][0-9]*\z/', 'default' => null],
             ],
         ],
         'tasks' => [
@@ -195,6 +199,10 @@ final class SyncSchema
             case 'text':
                 if (!is_string($value)) {
                     return [false, null, "{$key} doit être une chaîne"];
+                }
+                // Motif vérifié sur la valeur brute, avant trim (aucun espace toléré).
+                if (isset($def['pattern']) && preg_match($def['pattern'], $value) !== 1) {
+                    return [false, null, "{$key} ne respecte pas le format attendu"];
                 }
                 $s = $def['type'] === 'string' ? trim($value) : $value;
                 if (isset($def['min_len']) && mb_strlen($s) < $def['min_len']) {

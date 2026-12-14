@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Pomo — lien session → tâche cmemweb (directive pomodoro #778) : champ `cmemTaskKey` sur `/pomo/sessions` (colonne `pomo_sessions.cmem_task_key VARCHAR(32) NULL`, migration `docs/20261213_pomo_sessions_cmem_task_key.sql`). Valeur `project:<id>` (tâche de projet) ou `todo:<id>` (VTODO), motif `^(project|todo):[1-9][0-9]*$` vérifié sur la valeur brute (aucun espace), ≤ 32 caractères, ou `null` (défaut) ; non vérifiée contre `/projets` ni `/calendars` (ordre de synchro libre) ; `422` sinon. Acceptée en `POST` et `PUT` (fusion partielle, `null` retire le lien), renvoyée dans les réponses, la liste et le delta `?since=`. `taskId` (UUID) inchangé pour les anciennes sessions. `SyncSchema` gagne une contrainte `pattern` sur les champs chaîne. Docs `API_POMO_ENDPOINTS_v4_0_0.json`, `docs/docs-api/pomo/GUIDE.md`, `docs/entrypoints.md`. Tests `test_pomo_sync.php` 4.40 à 4.54.
+
 ---
 
 ## [2.37.0] — 2026-12-13

@@ -102,7 +102,8 @@ toutes les ressources vivantes et `deleted: []`.
 ```json
 {
   "id": "8f1c2b9e-4a7d-4e2b-9c1a-0f3e5d6a7b8c",
-  "taskId": "1a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d",
+  "taskId": null,
+  "cmemTaskKey": "todo:45",
   "plannedDuration": 1500,
   "actualDuration": 1500,
   "completed": true,
@@ -118,7 +119,8 @@ toutes les ressources vivantes et `deleted: []`.
 | Champ | Requis (POST) | Contraintes |
 | - | - | - |
 | `id` | Oui | UUID v4 |
-| `taskId` | Non | UUID v4 ou `null` (non vérifié : ordre de synchro libre) |
+| `taskId` | Non | UUID v4 ou `null` (non vérifié : ordre de synchro libre) — anciennes sessions liées à `/pomo/tasks` |
+| `cmemTaskKey` | Non | `project:<id>` ou `todo:<id>` (≤ 32, sans espace) ou `null` (défaut) — tâche cmemweb liée, non vérifiée (#778) ; `422` sinon |
 | `plannedDuration`, `actualDuration` | Non | Entier ≥ 0, secondes (défaut 0) |
 | `completed` | Non | Booléen (défaut `false`) |
 | `interruptions` | Non | Entier ≥ 0 (défaut 0) |

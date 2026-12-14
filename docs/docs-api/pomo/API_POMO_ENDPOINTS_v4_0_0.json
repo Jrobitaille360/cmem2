@@ -45,6 +45,7 @@
           "body": {
             "id": "string (required) — UUID v4 client",
             "taskId": "string|null (optional) — UUID v4 d'une tâche (non vérifiée : ordre de synchro libre)",
+            "cmemTaskKey": "string|null (optional, défaut null) — tâche cmemweb liée : « project:<id> » (tâche de projet) ou « todo:<id> » (VTODO), motif ^(project|todo):[1-9][0-9]*$, ≤ 32 caractères, aucun espace. Non vérifiée contre /projets ni /calendars. 422 sinon. Directive pomodoro #778",
             "plannedDuration": "integer ≥ 0 (optional, défaut 0) — secondes",
             "actualDuration": "integer ≥ 0 (optional, défaut 0) — secondes",
             "completed": "boolean (optional, défaut false)",
@@ -141,6 +142,7 @@
     "Session": {
       "id": "string — UUID v4",
       "taskId": "string|null",
+      "cmemTaskKey": "string|null — project:<id> | todo:<id>",
       "plannedDuration": "integer",
       "actualDuration": "integer",
       "completed": "boolean",
