@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+---
+
+## [2.39.0] — 2026-12-14
+
 ### Ajouté
 
 - Temps prévu / réel des tâches en minutes (directive pomodoro #810) : colonnes `estimated_minutes` / `actual_minutes` (`MEDIUMINT UNSIGNED`, `NULL` par défaut) sur `calendar_todos`, migration `docs/20261214_calendar_todos_minutes.sql`. Acceptés sur `POST`/`PUT`/`PATCH` de `/calendars/{id}/todos` et `/projets/*` (snake_case prioritaire, alias camelCase `estimatedMinutes` / `actualMinutes` sur `/projets/*`), restitués par tous les `GET` (détail, liste, corbeille), `export.json` / `import.json` et l'export `.ics` du calendrier (`X-ESTIMATED-MINUTES` / `X-ACTUAL-MINUTES`). Omis = inchangés, `null` explicite = remis à `null`, `400` si négatif, non entier ou > 16 777 215 (`422` à l'import JSON). Toujours en clair, même avec `enc_alg` ; temps réel tenu par le client, aucune logique serveur sur `percent_complete`.
