@@ -132,7 +132,7 @@ Tests execute real HTTP requests via cURL against a running server. Each test fi
 ### Database initialization
 
 ```bash
-mysql -u root -p < docs/v-2-37-0/build_DB-v-2.37.0.sql
+mysql -u root -p < docs/v-2-38-0/build_DB-v-2.38.0.sql
 ```
 
 ## Architecture
