@@ -5,7 +5,6 @@ namespace ICS\Controllers;
 use ICS\Models\Calendar;
 use ICS\Models\CalendarTodo;
 use ICS\Models\CalendarEvent;
-use ICS\Utils\IcsGenerator;
 use ICS\Utils\PomodoroCounters;
 use AuthGroups\Utils\Response;
 use AuthGroups\Utils\Validator;
@@ -409,30 +408,5 @@ class TodoController
             LoggingMiddleware::logExit(500);
             Response::error('Erreur lors de la restauration de la tâche', null, 500);
         }
-    }
-
-    // ----------------------------------------------------------------
-    // GET /calendars/{calendarId}/todos.ics  — export VTODO en ICS
-    // ----------------------------------------------------------------
-    public function exportTodosIcs(int $calendarId, int $userId): void
-    {
-        LoggingMiddleware::logEntry();
-
-        $permission = $this->calModel->getUserPermissionForCalendar($calendarId, $userId);
-        if (!$permission) {
-            LoggingMiddleware::logExit(404);
-            Response::error('Calendrier non trouvé ou accès non autorisé', null, 404);
-            return;
-        }
-
-        $calendar = $this->calModel->getById($calendarId);
-        $todos    = $this->todoModel->getByCalendarId($calendarId);
-
-        $ics = IcsGenerator::generateTodosCalendar($calendar, $todos);
-
-        header('Content-Type: text/calendar; charset=utf-8');
-        header('Content-Disposition: attachment; filename="todos.ics"');
-        LoggingMiddleware::logExit(200);
-        echo $ics;
     }
 }

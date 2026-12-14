@@ -418,32 +418,6 @@ class IcsGenerator
     // ====================================================================
 
     /**
-     * Génère un VCALENDAR contenant des composants VTODO.
-     *
-     * @param array $calendar Ligne DB du calendrier
-     * @param array $todos    Tableau de lignes DB de tâches (calendar_todos)
-     */
-    public static function generateTodosCalendar(array $calendar, array $todos): string
-    {
-        $timezone = $calendar['timezone'] ?? 'America/Montreal';
-
-        $ics  = "BEGIN:VCALENDAR\r\n";
-        $ics .= "VERSION:2.0\r\n";
-        $ics .= "PRODID:-//CMEM Calendar//FR\r\n";
-        $ics .= "CALSCALE:GREGORIAN\r\n";
-        $ics .= "X-WR-CALNAME:" . TimezoneHelper::escapeIcsText($calendar['title']) . "\r\n";
-        $ics .= "X-WR-TIMEZONE:" . $timezone . "\r\n";
-        $ics .= TimezoneHelper::generateVTimezone($timezone);
-
-        foreach ($todos as $todo) {
-            $ics .= self::buildVTodo($todo, $timezone);
-        }
-
-        $ics .= "END:VCALENDAR\r\n";
-        return $ics;
-    }
-
-    /**
      * Construit un bloc VTODO (RFC 5545 §3.6.2) via sabre/vobject.
      *
      * @param array  $todo     Ligne DB de la tâche

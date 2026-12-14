@@ -9,6 +9,10 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Retiré
+
+- Code mort ICS (task #780) : `TodoController::exportTodosIcs()` et `IcsGenerator::generateTodosCalendar()`, jamais routés (`GET /calendars/{id}/todos.ics` n'a jamais existé). Aucun impact client : l'export VTODO passe par `GET /calendars/{id}/ics`. `test_ics_generator_uid_dtstamp.php` §3 teste désormais le VTODO via `generateCalendar()`, le chemin réellement servi.
+
 ---
 
 ## [2.38.0] — 2026-12-13
