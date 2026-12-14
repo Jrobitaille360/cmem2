@@ -537,6 +537,7 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] Retrait de l'alias `POST /pomo/support` et de la table `pomo_support_requests` (directive pomodoro #758) ; connexion de Claude par CIMD corrigée (v2.36.0)
 - [x] Tâches cmemweb source unique de Pomodoro — compteurs `estimated_pomodoros` / `completed_pomodoros`, chiffrement e2e des tâches de projet, casse snake_case sur `/projets/*` avec camelCase déprécié (directives pomodoro #774, #775, #776) (v2.37.0)
 - [x] Sessions Pomo liées à une tâche cmemweb — champ `cmemTaskKey` (`project:<id>` / `todo:<id>`) (directive pomodoro #778) (v2.38.0)
+- [x] Temps prévu / réel des tâches en minutes — `estimated_minutes` / `actual_minutes`, compteurs pomodoros dépréciés (directive pomodoro #810) (v2.39.0)
 - [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
