@@ -4,7 +4,7 @@ namespace Projets\Controllers;
 
 use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Utils\Response;
-use ICS\Utils\PomodoroCounters;
+use ICS\Utils\TaskCounters;
 use Projets\Models\Project;
 use Projets\Models\Task;
 use Projets\Services\GraphValidator;
@@ -72,21 +72,21 @@ class TaskController
     }
 
     /**
-     * Casse uniformisée (#776), compteurs Pomodoro (#774) et chiffrement E2E (#775) :
+     * Casse uniformisée (#776), compteurs Pomodoro (#774, dépréciés), minutes (#810) et chiffrement E2E (#775) :
      * accepte camelCase (contrat §6, déprécié) et snake_case, normalise en camelCase dans $data.
      * Envoie un 400 et retourne null si invalide.
      */
     private function prepareInput(array $data): ?array
     {
         $data  = Task::normalizeInput($data);
-        $check = PomodoroCounters::extract($data, true);
+        $check = TaskCounters::extract($data, true);
         $enc   = Task::prepareEncryption($data);
         if ($check['errors'] || $enc['errors']) {
             Response::error('Données invalides', array_merge($check['errors'], $enc['errors']), 400);
             return null;
         }
         $data = $enc['data'];
-        foreach (PomodoroCounters::FIELDS as $col => [$snake, $camel]) {
+        foreach (TaskCounters::FIELDS as $col => [$snake, $camel, ]) {
             unset($data[$snake], $data[$camel]);
             if (array_key_exists($col, $check['values'])) {
                 $data[$camel] = $check['values'][$col];

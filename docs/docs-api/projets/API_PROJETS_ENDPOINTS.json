@@ -17,6 +17,8 @@
         "percent_complete": "percentComplete",
         "estimated_pomodoros": "estimatedPomodoros",
         "completed_pomodoros": "completedPomodoros",
+        "estimated_minutes": "estimatedMinutes",
+        "actual_minutes": "actualMinutes",
         "enc_alg": "encAlg",
         "enc_iv": "encIv",
         "is_all_day": "allDay",
@@ -32,7 +34,7 @@
       "directive": "pomodoro #775 — même contrat que les VTODO (docs/docs-api/ics/GUIDE.md, « Chiffrement de bout en bout des tâches »)",
       "champs": "encAlg / encIv (alias d'entrée enc_alg / enc_iv) : string ≤ 32 ou null. Acceptés en POST /projets/projects/{id}/tasks et PATCH /projets/tasks/{id} (omis = inchangés, null explicite = retour au clair) ; restitués par tous les GET (détail, liste, corbeille) et par export.json ; lus à l'import JSON. 400 si non chaîne ou > 32 caractères (422 à l'import JSON).",
       "regle_de_non_transformation": "Quand encAlg est renseigné, title (≤ 2 000 car.) et description (MEDIUMTEXT) sont du base64 opaque : aucune transformation serveur (ni strip_tags, ni purification, ni normalisation).",
-      "metadonnees_en_clair": "status, priority, percentComplete, estimatedPomodoros, completedPomodoros, dtstart, due, allDay, parentId, dependsOn, categories restent en clair.",
+      "metadonnees_en_clair": "status, priority, percentComplete, estimatedPomodoros, completedPomodoros, estimatedMinutes, actualMinutes, dtstart, due, allDay, parentId, dependsOn, categories restent en clair.",
       "interdits_serveur": "Aucun endpoint ne déchiffre, n'indexe ni ne résume une tâche chiffrée : export.ics = SUMMARY générique « Tâche chiffrée » sans description ; recherche et assistant IA, outils MCP, rappels push/courriel et résumé quotidien = libellé générique ou exclusion (même traitement que les VTODO)."
     }
   },
@@ -175,8 +177,10 @@
             "status": "NEEDS-ACTION|IN-PROCESS|COMPLETED|CANCELLED — défaut NEEDS-ACTION",
             "priority": "integer 0-9 — défaut 0",
             "percentComplete": "integer 0-100 — défaut 0",
-            "estimatedPomodoros": "integer 0-65535 ou null — défaut null ; pomodoros prévus (directive pomodoro #774). Alias d'entrée estimated_pomodoros accepté. Toujours en clair. 400 si négatif ou non entier",
-            "completedPomodoros": "integer 0-65535 ou null — défaut null ; pomodoros faits (directive pomodoro #774). Alias d'entrée completed_pomodoros accepté. Toujours en clair. Aucune logique serveur sur percentComplete. 400 si négatif ou non entier",
+            "estimated_minutes": "integer 0-16777215 ou null — défaut null ; temps prévu en minutes (directive pomodoro #810). Alias camelCase estimatedMinutes accepté (snake_case prioritaire). Toujours en clair. 400 si négatif, non entier ou > 16777215",
+            "actual_minutes": "integer 0-16777215 ou null — défaut null ; temps réel en minutes, tenu par le client (directive pomodoro #810). Alias camelCase actualMinutes accepté. Toujours en clair. Aucune logique serveur sur percentComplete. 400 si négatif, non entier ou > 16777215",
+            "estimatedPomodoros": "DÉPRÉCIÉ (#810, remplacé par estimated_minutes) — toujours accepté et restitué ; retrait futur = BREAKING, version annoncée par directive. integer 0-65535 ou null — défaut null ; pomodoros prévus (directive pomodoro #774). Alias d'entrée estimated_pomodoros accepté. Toujours en clair. 400 si négatif ou non entier",
+            "completedPomodoros": "DÉPRÉCIÉ (#810, remplacé par actual_minutes) — toujours accepté et restitué ; retrait futur = BREAKING, version annoncée par directive. integer 0-65535 ou null — défaut null ; pomodoros faits (directive pomodoro #774). Alias d'entrée completed_pomodoros accepté. Toujours en clair. Aucune logique serveur sur percentComplete. 400 si négatif ou non entier",
             "parentId": "integer — optionnel, même projet",
             "dependsOn": "array de { taskId, type: FS|SS|FF|SF, lagDays } — optionnel, même projet",
             "assignee": "string — optionnel",
@@ -192,7 +196,7 @@
             "401": "JWT absent",
             "403": "Non propriétaire",
             "404": "Projet introuvable",
-            "400": "estimatedPomodoros / completedPomodoros négatif ou non entier",
+            "400": "estimated_minutes / actual_minutes / estimatedPomodoros / completedPomodoros négatif, non entier ou hors plafond",
             "422": "title manquant, référence invalide, ou cycle arbre/DAG"
           }
         },
@@ -226,12 +230,14 @@
             "403": "Non propriétaire",
             "404": "Tâche introuvable",
             "409": "Conflit de version (If-Unmodified-Since ne correspond pas à task.updatedAt en base) - corps: { data: { current: { task: <tâche complète> } } }",
-            "400": "estimatedPomodoros / completedPomodoros négatif ou non entier",
+            "400": "estimated_minutes / actual_minutes / estimatedPomodoros / completedPomodoros négatif, non entier ou hors plafond",
             "422": "title vide, référence invalide, ou cycle arbre/DAG"
           },
           "body": {
-            "estimatedPomodoros": "integer 0-65535 ou null (optional) — omis = inchangé, null = remis à null. Alias estimated_pomodoros accepté (#774)",
-            "completedPomodoros": "integer 0-65535 ou null (optional) — omis = inchangé, null = remis à null. Alias completed_pomodoros accepté (#774)",
+            "estimated_minutes": "integer 0-16777215 ou null (optional) — omis = inchangé, null = remis à null. Alias estimatedMinutes accepté (#810)",
+            "actual_minutes": "integer 0-16777215 ou null (optional) — omis = inchangé, null = remis à null. Alias actualMinutes accepté (#810)",
+            "estimatedPomodoros": "DÉPRÉCIÉ (#810) — integer 0-65535 ou null (optional) — omis = inchangé, null = remis à null. Alias estimated_pomodoros accepté (#774)",
+            "completedPomodoros": "DÉPRÉCIÉ (#810) — integer 0-65535 ou null (optional) — omis = inchangé, null = remis à null. Alias completed_pomodoros accepté (#774)",
             "notifications": "array|null (optional) — rappels de l'élément [{type: 'EMAIL'|'DISPLAY', minutes_before: 0..40320}] (contrat #236). Absent : création = défaut du type, mise à jour = inchangé ; null = défaut du type ; [] = aucun rappel ; liste = remplace le défaut. Max 10, pas de doublon type+délai. 422 : REMINDER_CHANNEL_UNKNOWN, REMINDER_LEAD_INVALID, REMINDER_DUPLICATE, REMINDER_TOO_MANY (errors = {code, field, message}). En lecture : null ou la liste normalisée."
           }
         },

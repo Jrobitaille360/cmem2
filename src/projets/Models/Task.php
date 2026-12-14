@@ -11,7 +11,7 @@ use PDO;
  *
  * Convertit entre les colonnes DB (snake_case) et le contrat de tâche §6
  * (camelCase) : id, title, description, status, priority, percentComplete,
- * estimatedPomodoros, completedPomodoros, encAlg, encIv, dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
+ * estimatedPomodoros, completedPomodoros (dépréciés), estimatedMinutes, actualMinutes, encAlg, encIv, dtstart, due, allDay, completedAt, createdAt, updatedAt, sequence,
  * parentId, dependsOn[], assignee, url, categories[], notifications.
  */
 class Task extends BaseModel
@@ -168,8 +168,8 @@ class Task extends BaseModel
                 (calendar_id, user_id, project_id, parent_id, uid, title, description,
                  dtstart, due, all_day, status, priority, percent_complete, assignee,
                  url, categories, notifications, sequence, estimated_pomodoros, completed_pomodoros,
-                 enc_alg, enc_iv, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
+                 estimated_minutes, actual_minutes, enc_alg, enc_iv, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
         );
         $stmt->execute([
             $calendarId,
@@ -192,6 +192,8 @@ class Task extends BaseModel
             (int) ($data['sequence'] ?? 0),
             $data['estimatedPomodoros'] ?? null,
             $data['completedPomodoros'] ?? null,
+            $data['estimatedMinutes'] ?? null,
+            $data['actualMinutes'] ?? null,
             $data['encAlg'] ?? null,
             $data['encIv'] ?? null,
         ]);
@@ -239,6 +241,8 @@ class Task extends BaseModel
         'percent_complete'    => 'percentComplete',
         'estimated_pomodoros' => 'estimatedPomodoros',
         'completed_pomodoros' => 'completedPomodoros',
+        'estimated_minutes'   => 'estimatedMinutes',
+        'actual_minutes'      => 'actualMinutes',
         'enc_alg'             => 'encAlg',
         'enc_iv'              => 'encIv',
         'is_all_day'          => 'allDay',
@@ -316,6 +320,9 @@ class Task extends BaseModel
             // Compteurs Pomodoro (#774) — validés par le contrôleur (int ≥ 0 ou null).
             'estimatedPomodoros' => 'estimated_pomodoros',
             'completedPomodoros' => 'completed_pomodoros',
+            // Temps prévu / réel en minutes (#810) — validés par le contrôleur.
+            'estimatedMinutes'   => 'estimated_minutes',
+            'actualMinutes'      => 'actual_minutes',
             // Chiffrement E2E (#775) — validés par prepareEncryption() ; null = retour au clair.
             'encAlg'             => 'enc_alg',
             'encIv'              => 'enc_iv',
@@ -416,8 +423,10 @@ class Task extends BaseModel
             'status'             => $row['status'],
             'priority'           => (int) $row['priority'],
             'percentComplete'    => (int) $row['percent_complete'],
-            'estimatedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['estimated_pomodoros'] ?? null),
-            'completedPomodoros' => \ICS\Utils\PomodoroCounters::toOutput($row['completed_pomodoros'] ?? null),
+            'estimatedPomodoros' => \ICS\Utils\TaskCounters::toOutput($row['estimated_pomodoros'] ?? null),
+            'completedPomodoros' => \ICS\Utils\TaskCounters::toOutput($row['completed_pomodoros'] ?? null),
+            'estimatedMinutes'   => \ICS\Utils\TaskCounters::toOutput($row['estimated_minutes'] ?? null),
+            'actualMinutes'      => \ICS\Utils\TaskCounters::toOutput($row['actual_minutes'] ?? null),
             'encAlg'             => $row['enc_alg'] ?? null,
             'encIv'              => $row['enc_iv'] ?? null,
             'dtstart'            => $row['dtstart'],

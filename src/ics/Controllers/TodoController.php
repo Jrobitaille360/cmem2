@@ -5,7 +5,7 @@ namespace ICS\Controllers;
 use ICS\Models\Calendar;
 use ICS\Models\CalendarTodo;
 use ICS\Models\CalendarEvent;
-use ICS\Utils\PomodoroCounters;
+use ICS\Utils\TaskCounters;
 use AuthGroups\Utils\Response;
 use AuthGroups\Utils\Validator;
 use AuthGroups\Middleware\LoggingMiddleware;
@@ -62,10 +62,10 @@ class TodoController
             'is_all_day'       => 'optional|boolean',
         ]);
 
-        $pomodoros = PomodoroCounters::extract($input);
-        if (!$validation['valid'] || $pomodoros['errors']) {
+        $counters = TaskCounters::extract($input);
+        if (!$validation['valid'] || $counters['errors']) {
             LoggingMiddleware::logExit(400);
-            Response::error('Données invalides', array_merge($validation['errors'] ?? [], $pomodoros['errors']), 400);
+            Response::error('Données invalides', array_merge($validation['errors'] ?? [], $counters['errors']), 400);
             return;
         }
 
@@ -120,7 +120,7 @@ class TodoController
             $todo->timezone        = $input['timezone'] ?? 'America/Montreal';
             $todo->recurrenceRule  = $input['recurrence_rule'] ?? null;
             $todo->notifications   = $reminders['value'];
-            $todo->pomodoros       = $pomodoros['values'];
+            $todo->counters       = $counters['values'];
 
             $result = $todo->create();
             LoggingMiddleware::logExit(201);
@@ -211,10 +211,10 @@ class TodoController
             'is_all_day'       => 'optional|boolean',
         ]);
 
-        $pomodoros = PomodoroCounters::extract($input);
-        if (!$validation['valid'] || $pomodoros['errors']) {
+        $counters = TaskCounters::extract($input);
+        if (!$validation['valid'] || $counters['errors']) {
             LoggingMiddleware::logExit(400);
-            Response::error('Données invalides', array_merge($validation['errors'] ?? [], $pomodoros['errors']), 400);
+            Response::error('Données invalides', array_merge($validation['errors'] ?? [], $counters['errors']), 400);
             return;
         }
 
@@ -291,8 +291,8 @@ class TodoController
                 $todo->notifications    = $reminders['value'];
                 $todo->notificationsSet = true;
             }
-            // Compteurs Pomodoro (#774) : omis = inchangés, null explicite = remis à null.
-            $todo->pomodoros = $pomodoros['values'];
+            // Compteurs de suivi (#774, #810) : omis = inchangés, null explicite = remis à null.
+            $todo->counters = $counters['values'];
 
             $todo->update();
             $result = $this->todoModel->getById($todoId);

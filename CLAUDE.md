@@ -111,6 +111,7 @@ php private/tests/test_secret_admin.php
 php private/tests/test_stats.php
 php private/tests/test_support.php
 php private/tests/test_tags.php
+php private/tests/test_task_minutes.php
 php private/tests/test_time_sessions.php
 php private/tests/test_traque.php
 php private/tests/test_traque_rest.php

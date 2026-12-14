@@ -353,16 +353,37 @@ PUT    /calendars/12/events/45/occurrences?occurrence_date=2026-08-18
 | `due` | date \| datetime | Échéance DUE |
 | `status` | string | `NEEDS-ACTION` \| `IN-PROCESS` \| `COMPLETED` \| `CANCELLED` |
 | `percent_complete` | integer 0–100 | Avancement |
-| `estimated_pomodoros` | integer 0–65 535 \| `null` | Pomodoros prévus (`X-POMODORO-ESTIMATED` à l'export) |
-| `completed_pomodoros` | integer 0–65 535 \| `null` | Pomodoros faits (`X-POMODORO-COMPLETED` à l'export) |
+| `estimated_minutes` | integer 0–16 777 215 \| `null` | Temps prévu en minutes (`X-ESTIMATED-MINUTES` à l'export) |
+| `actual_minutes` | integer 0–16 777 215 \| `null` | Temps réel en minutes (`X-ACTUAL-MINUTES` à l'export) |
+| `estimated_pomodoros` | integer 0–65 535 \| `null` | **Déprécié** — pomodoros prévus (`X-POMODORO-ESTIMATED` à l'export) |
+| `completed_pomodoros` | integer 0–65 535 \| `null` | **Déprécié** — pomodoros faits (`X-POMODORO-COMPLETED` à l'export) |
 | `priority` | integer 0–9 | Priorité |
 | `recurrence_rule` | string | RRULE valide |
 | `enc_alg` | string, max 32 | Algorithme de chiffrement client. `null` = tâche en clair |
 | `enc_iv` | string, max 32 | Vecteur d'initialisation base64 |
 
-### Compteurs Pomodoro
+### Temps prévu / réel en minutes
 
-> Directive pomodoro #774
+> Directive pomodoro #810
+
+`estimated_minutes` (temps prévu) et `actual_minutes` (temps réel) sont acceptés sur `POST`,
+`PUT` et `PATCH`, et restitués par tous les `GET` (détail, liste, corbeille) ; `null` par
+défaut. Omis = inchangés, `null` explicite = remis à `null`. Valeur négative, décimale, non
+entière ou supérieure à 16 777 215 → `400`. Toujours en clair, même quand `enc_alg` est
+renseigné. Le temps réel est tenu par le client : le serveur ne le calcule pas et ne déduit
+rien sur `percent_complete`.
+
+Les tâches de projet (`/projets/*`) portent les mêmes champs, sous les mêmes noms snake_case
+(prioritaires), avec l'alias camelCase `estimatedMinutes` / `actualMinutes` en entrée comme en
+sortie pendant la transition #776. L'export `.ics` d'un calendrier les publie en
+`X-ESTIMATED-MINUTES` / `X-ACTUAL-MINUTES` (`DURATION` de la RFC 5545 exclut `DUE` sur un
+VTODO : non retenu).
+
+### Compteurs Pomodoro (dépréciés)
+
+> Directive pomodoro #774 — **dépréciés** par #810 au profit de `estimated_minutes` /
+> `actual_minutes`. Toujours acceptés et restitués ; leur retrait sera un changement BREAKING,
+> annoncé avec sa version.
 
 `estimated_pomodoros` et `completed_pomodoros` sont acceptés sur `POST`, `PUT` et `PATCH`, et
 restitués par tous les `GET` (détail, liste, corbeille) ; `null` par défaut. Omis = inchangés,
@@ -383,8 +404,8 @@ serveur dépositaire d'octets opaques. Quand `enc_alg` est renseigné, seuls **`
 `description`** sont chiffrés ; le serveur ne leur applique **aucune** transformation.
 
 Restent en clair, et doivent le rester : `due`, `dtstart`, `status`, `priority`,
-`percent_complete`, `estimated_pomodoros`, `completed_pomodoros`, `categories`,
-`recurrence_rule`, `calendar_id`, `uid`. Le Gantt, le Kanban,
+`percent_complete`, `estimated_pomodoros`, `completed_pomodoros`, `estimated_minutes`,
+`actual_minutes`, `categories`, `recurrence_rule`, `calendar_id`, `uid`. Le Gantt, le Kanban,
 les rappels push et les échéances s'appuient dessus.
 
 `enc_alg` / `enc_iv` sont acceptés sur `POST`, `PUT` et `PATCH`, et restitués par tous les `GET`

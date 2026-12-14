@@ -486,7 +486,16 @@ class IcsGenerator
         $pct = isset($todo['percent_complete']) ? (int)$todo['percent_complete'] : 0;
         $vtodo->add('PERCENT-COMPLETE', (string)$pct);
 
-        // Compteurs Pomodoro (#774) — propriétés X- facultatives, en clair.
+        // Temps prévu / réel en minutes (#810) — propriétés X- facultatives, en clair.
+        // (RFC 5545 DURATION sur VTODO exclut DUE : non retenu.)
+        if (isset($todo['estimated_minutes'])) {
+            $vtodo->add('X-ESTIMATED-MINUTES', (string)(int)$todo['estimated_minutes']);
+        }
+        if (isset($todo['actual_minutes'])) {
+            $vtodo->add('X-ACTUAL-MINUTES', (string)(int)$todo['actual_minutes']);
+        }
+
+        // Compteurs Pomodoro (#774, dépréciés) — propriétés X- facultatives, en clair.
         if (isset($todo['estimated_pomodoros'])) {
             $vtodo->add('X-POMODORO-ESTIMATED', (string)(int)$todo['estimated_pomodoros']);
         }

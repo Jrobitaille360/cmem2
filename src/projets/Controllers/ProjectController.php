@@ -272,6 +272,8 @@ class ProjectController
                     'categories'         => $row['categories'] ?? null,
                     'estimatedPomodoros' => $row['estimatedPomodoros'] ?? null,
                     'completedPomodoros' => $row['completedPomodoros'] ?? null,
+                    'estimatedMinutes'   => $row['estimatedMinutes'] ?? null,
+                    'actualMinutes'      => $row['actualMinutes'] ?? null,
                     'encAlg'             => $row['encAlg'] ?? null,
                     'encIv'              => $row['encIv'] ?? null,
                 ] + array_intersect_key($row, ['notifications' => true])));

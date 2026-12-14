@@ -170,8 +170,10 @@ Le projet est porté par l'URL : aucun champ `project` dans le corps.
 | `status` | `NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED` | enum SQL |
 | `priority` | entier 0-9 (RFC 5545, 0 = indéfini, 1 = haute) | `0..9` à l'import JSON |
 | `percentComplete` | entier 0-100 | `0..100` à l'import JSON |
-| `estimatedPomodoros` | entier 0-65 535 ou `null` (alias `estimated_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
-| `completedPomodoros` | entier 0-65 535 ou `null` (alias `completed_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
+| `estimated_minutes` | entier 0-16 777 215 ou `null`, temps prévu (alias `estimatedMinutes`) | `400` si négatif, non entier ou hors plafond ; `422` à l'import JSON (#810) |
+| `actual_minutes` | entier 0-16 777 215 ou `null`, temps réel tenu par le client (alias `actualMinutes`) | `400` si négatif, non entier ou hors plafond ; `422` à l'import JSON (#810) |
+| `estimatedPomodoros` | **déprécié** (#810) — entier 0-65 535 ou `null` (alias `estimated_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
+| `completedPomodoros` | **déprécié** (#810) — entier 0-65 535 ou `null` (alias `completed_pomodoros`) | `400` si négatif ou non entier ; `422` à l'import JSON (#774) |
 | `encAlg` / `encIv` | chaîne ≤ 32 ou `null` (alias `enc_alg` / `enc_iv`) | `400` sinon ; `null` = retour au clair ; `title` / `description` alors opaques, jamais transformés (#775) |
 | `categories` | tableau de chaînes | stocké en JSON |
 | `parentId` | id d'une tâche du **même projet** | `422` sinon, cycle → `422` |

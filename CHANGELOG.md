@@ -9,6 +9,18 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Temps prévu / réel des tâches en minutes (directive pomodoro #810) : colonnes `estimated_minutes` / `actual_minutes` (`MEDIUMINT UNSIGNED`, `NULL` par défaut) sur `calendar_todos`, migration `docs/20261214_calendar_todos_minutes.sql`. Acceptés sur `POST`/`PUT`/`PATCH` de `/calendars/{id}/todos` et `/projets/*` (snake_case prioritaire, alias camelCase `estimatedMinutes` / `actualMinutes` sur `/projets/*`), restitués par tous les `GET` (détail, liste, corbeille), `export.json` / `import.json` et l'export `.ics` du calendrier (`X-ESTIMATED-MINUTES` / `X-ACTUAL-MINUTES`). Omis = inchangés, `null` explicite = remis à `null`, `400` si négatif, non entier ou > 16 777 215 (`422` à l'import JSON). Toujours en clair, même avec `enc_alg` ; temps réel tenu par le client, aucune logique serveur sur `percent_complete`.
+
+### Déprécié
+
+- `estimated_pomodoros` / `completed_pomodoros` (et `estimatedPomodoros` / `completedPomodoros`) sur les tâches (#810), remplacés par `estimated_minutes` / `actual_minutes`. Toujours acceptés et restitués ; leur retrait sera un changement BREAKING annoncé avec sa version.
+
+### Modifié
+
+- Interne : `ICS\Utils\PomodoroCounters` renommé `ICS\Utils\TaskCounters` (plafond par champ), partagé par les deux familles de tâches.
+
 ### Retiré
 
 - Code mort ICS (task #780) : `TodoController::exportTodosIcs()` et `IcsGenerator::generateTodosCalendar()`, jamais routés (`GET /calendars/{id}/todos.ics` n'a jamais existé). Aucun impact client : l'export VTODO passe par `GET /calendars/{id}/ics`. `test_ics_generator_uid_dtstamp.php` §3 teste désormais le VTODO via `generateCalendar()`, le chemin réellement servi.
