@@ -12,7 +12,7 @@
     "Carte ouverte — fiche d'un point pour tout le Québec : territoire (municipalité, MRC, région, centres de services scolaires), fiche « terrain » (zone agricole, zones inondables, milieux humides, feux de forêt, Internet), services à proximité (écoles, santé, épiceries à 50 km), travaux routiers à 500 m (6 sources, mises à jour automatiques) et projets du PQI ; routes publiques, coordonnées jamais journalisées",
     "Listes de mots validés partagées par application (Wondloop « Mot du jour ») — lecture publique avec ETag, ajouts invités revérifiés sur le Wiktionnaire, modération admin",
     "Gestionnaire générique d'items (private / public / share) avec catégories JSON",
-    "Puzzle — gratuit et sans compte (carrousel, thèmes, sauvegarde en ligne), parties partagées à deux en temps réel",
+    "Puzzle collaboratif — pick/drop de pièces en temps réel, sessions partagées",
     "Traque — jeu de gamification géolocalisée (combat, biomes OSM, succès)",
     "Accès sur approbation — invitations admin, comptes en attente ou suspendus, modules cochés par personne",
     "Caps de ressources à trois niveaux (défaut, groupe, utilisateur) administrables par endpoint",
