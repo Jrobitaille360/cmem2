@@ -11,6 +11,39 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ---
 
+## [2.41.0] — 2026-12-17
+
+### Ajouté
+
+- Puzzle : parties partagées sans compte, par lien, jusqu'à 6 joueurs (#896).
+  - `POST /v2/puzzle/shared` avec `display_name` et sans `partner_pseudo` crée une partie à rejoindre : la réponse contient `invite_code` (48 h) et `invite_expires_at`.
+  - `POST /v2/puzzle/shared/join` (`code`, `display_name`) prend une place ; `POST /v2/puzzle/shared/{uid}/invite` (créateur) renouvelle le code et annule l'ancien.
+  - `leave` libère la place sans fermer la partie ; si le créateur part, son rôle passe au plus ancien joueur restant.
+  - Nouveaux codes d'erreur : `INVITE_INVALID` (404), `GAME_FULL`, `NAME_TAKEN`, `TOO_MANY_GAMES`, `NOT_LINK_GAME` (409), `RATE_LIMITED` (429, 20 codes erronés par heure et par IP).
+  - Champs ajoutés : `max_players` et `players[]` (`seat`, `name`, `is_creator`, `is_you`, `active`) dans la liste et `state`, `players[]` dans `events`, `held_by_seat` et `by_seat` sur les pièces et les événements.
+  - Variables `.env` : `PUZZLE_SHARED_MAX_PLAYERS`, `PUZZLE_SHARED_MAX_GAMES_PER_DEVICE`, `PUZZLE_SHARED_MAX_PIECES`, `PUZZLE_SHARED_INVITE_HOURS`, `PUZZLE_JOIN_MAX_FAILS_PER_IP_HOUR`.
+  - Migration : `docs/v-2-41-0/20261217_puzzle_shared_players.sql`, à appliquer avant le code puis à rejouer après le déploiement.
+- Parties par lien, réglages et blocs de pièces (directive puzzle #898).
+  - `rows`, `cols` (requis, `rows` × `cols` = `piece_count`), `piece_type` (`jigsaw` ou `square`) et `rotation_enabled`, renvoyés par la création, `join`, la liste et `state`. Avec la rotation, le serveur tire l'orientation de départ et `state` contient aussi les pièces du bac.
+  - `pick` accepte `piece_ids` et `drop` accepte `pieces`, tout ou rien, dans une seule transaction ; `errors.piece_id` nomme la pièce en cause.
+  - Positions en double précision, rendues telles que reçues ; seul `locked: true` verrouille une pièce.
+- Admin puzzle (directive puzzle #899) : `POST /puzzle/admin/themes/{slug}/thumb` remplace la miniature ; `label_de` et `label_pt` acceptés et servis aux joueurs (`Accept-Language`) ; un nom envoyé vide est effacé, sauf `label_fr` (`422`) ; les routes admin `thumb`, `image` et `thumb/theme` servent aussi les contenus inactifs. Migration `docs/v-2-41-0/20261217_puzzle_translations_de_pt.sql`, à appliquer avant le code.
+
+### Modifié
+
+- `/v2/puzzle/shared/*` accepte un appareil sans compte : `GET /v2/puzzle/shared` répond `200` avec une liste vide et les routes d'une partie où il ne joue pas répondent `404 SHARED_NOT_FOUND` (au lieu de `401 AUTH_REQUIRED`). Seule la création avec `partner_pseudo` exige encore un compte. Les parties par pseudonyme fonctionnent comme avant.
+- `POST /v2/puzzle/shared` : 1 000 pièces au maximum, `422` au-delà. `pick` et `drop` répondent `422` pour un numéro de pièce hors de la partie.
+- `POST /v2/puzzle/backup/claim` ignore l'appareil appelant et rend la sauvegarde la plus récente du compte, Android ou web (directive puzzle #897). `404 BACKUP_NOT_FOUND` si aucun autre appareil n'en a.
+- `PUT /puzzle/admin/themes/{slug}` et `/images/{uid}` refusent un corps multipart (`415 JSON_REQUIRED`) : il était ignoré avec une réponse `200`.
+
+### Corrigé
+
+- Dates puzzle décalées de 5 h (heure UTC étiquetée `-05:00`) : `saved_at` de `GET /v2/puzzle/backup`, `last_activity_at` et `at` des parties partagées, `created_at` des images.
+- `thumb_url` des thèmes dans l'admin pointait vers la route des joueurs, inaccessible avec un JWT.
+- Parties partagées : un coup joué pendant la lecture de `state` pouvait être perdu par le polling.
+
+---
+
 ## [2.40.0] — 2026-12-17
 
 ### Ajouté

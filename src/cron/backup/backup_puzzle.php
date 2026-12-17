@@ -38,6 +38,7 @@ $tables = [
     'android_devices',
     'web_devices',
     'puzzle_shared',
+    'puzzle_shared_players',
     'puzzle_shared_pieces',
     'puzzle_shared_events',
 ];

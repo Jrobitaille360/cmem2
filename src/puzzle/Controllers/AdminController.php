@@ -5,7 +5,9 @@ namespace Puzzle\Controllers;
 use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Services\LogService;
 use AuthGroups\Utils\Response;
+use Puzzle\Models\PuzzleTheme;
 use Puzzle\Services\AdminImageService;
+use Puzzle\Services\Lang;
 use PDO;
 
 /**
@@ -27,6 +29,7 @@ use PDO;
  *   GET    /puzzle/admin/themes/{slug}                  → getTheme()
  *   PUT    /puzzle/admin/themes/{slug}                  → updateTheme()
  *   DELETE /puzzle/admin/themes/{slug}                  → deleteTheme()
+ *   POST   /puzzle/admin/themes/{slug}/thumb            → replaceThemeThumb()
  *   PUT    /puzzle/admin/themes/{slug}/images           → setThemeImages()
  *   POST   /puzzle/admin/themes/{slug}/images/{uid}     → addThemeImage()
  *   DELETE /puzzle/admin/themes/{slug}/images/{uid}     → removeThemeImage()
@@ -101,6 +104,12 @@ class AdminController
             // GET /puzzle/admin/themes/{slug}  (4.6)
             if ($s4 === '' && $method === 'GET') {
                 $this->getTheme($s3);
+                return;
+            }
+
+            // POST /puzzle/admin/themes/{slug}/thumb
+            if ($s4 === 'thumb' && $s5 === '' && $method === 'POST') {
+                $this->replaceThemeThumb($s3);
                 return;
             }
 
@@ -230,21 +239,8 @@ class AdminController
     {
         LoggingMiddleware::logEntry();
 
-        $input   = Response::getRequestParams();
-        $labelFr = trim($input['label_fr'] ?? '');
-
-        if ($labelFr === '') {
-            LoggingMiddleware::logExit(422);
-            Response::error('Le label français est obligatoire', [
-                ['field' => 'label_fr', 'code' => 'required', 'message' => 'Le label français est obligatoire.'],
-            ], 422);
-        }
-        if (mb_strlen($labelFr) > 255) {
-            LoggingMiddleware::logExit(422);
-            Response::error('label_fr trop long (max 255 car.)', [
-                ['field' => 'label_fr', 'code' => 'max_length', 'message' => 'Le label français dépasse 255 caractères.'],
-            ], 422);
-        }
+        $input  = Response::getRequestParams();
+        $labels = $this->readLabels($input, true);
 
         $uid   = $this->generateUuidV4();
         $paths = (new AdminImageService())->processImageUpload($uid);
@@ -270,11 +266,7 @@ class AdminController
             ]);
             $imageId = (int) $this->db->lastInsertId();
 
-            $this->upsertImageTranslations($imageId, [
-                'fr' => $labelFr,
-                'en' => trim($input['label_en'] ?? ''),
-                'es' => trim($input['label_es'] ?? ''),
-            ]);
+            $this->saveTranslations('image', $imageId, $labels);
 
             $this->db->commit();
         } catch (\Exception $e) {
@@ -290,11 +282,7 @@ class AdminController
             'thumb_url'    => "{$apiBase}/puzzle/admin/thumb/{$uid}",
             'full_url'     => "{$apiBase}/puzzle/admin/image/{$uid}",
             'status'       => $status,
-            'translations' => [
-                'fr' => $labelFr,
-                'en' => trim($input['label_en'] ?? '') ?: null,
-                'es' => trim($input['label_es'] ?? '') ?: null,
-            ],
+            'translations' => $this->allLanguages($labels),
         ], 201);
     }
 
@@ -313,7 +301,9 @@ class AdminController
             Response::error('Image introuvable', null, 404);
         }
 
+        $this->rejectMultipart();
         $input  = Response::getRequestParams();
+        $labels = $this->readLabels($input);
         $fields = [];
         $params = [':id' => $image['id']];
 
@@ -341,16 +331,7 @@ class AdminController
             $this->db->prepare("UPDATE puzzle_images SET {$set} WHERE id = :id")->execute($params);
         }
 
-        $translations = [];
-        foreach (['fr', 'en', 'es'] as $lang) {
-            $key = "label_{$lang}";
-            if (array_key_exists($key, $input)) {
-                $translations[$lang] = trim($input[$key]);
-            }
-        }
-        if (!empty($translations)) {
-            $this->upsertImageTranslations($image['id'], $translations);
-        }
+        $this->saveTranslations('image', (int) $image['id'], $labels);
 
         $apiBase = defined('API_BASE_URL') ? rtrim(\API_BASE_URL, '/') : '';
         LoggingMiddleware::logExit(200);
@@ -384,16 +365,8 @@ class AdminController
             Response::error('Image utilisée dans une session active.', null, 409);
         }
 
-        // Supprimer les fichiers physiques (protection anti-traversal)
-        $base = rtrim(PUZZLE_UPLOAD_DIR, '/');
-        foreach (['thumb_path', 'full_path'] as $key) {
-            if (empty($image[$key])) continue;
-            $absPath = realpath($base . '/' . ltrim($image[$key], '/'));
-            $baseDir = realpath($base);
-            if ($absPath && $baseDir && str_starts_with($absPath, $baseDir) && is_file($absPath)) {
-                unlink($absPath);
-            }
-        }
+        $this->deleteUpload($image['thumb_path']);
+        $this->deleteUpload($image['full_path']);
 
         // Supprimer en DB (CASCADE sur puzzle_image_translations et puzzle_image_themes)
         $this->db->prepare("DELETE FROM puzzle_images WHERE id = :id")
@@ -466,7 +439,7 @@ class AdminController
         $data    = array_map(function ($t) use ($transMap, $apiBase) {
             return [
                 'slug'        => $t['slug'],
-                'thumb_url'   => "{$apiBase}/puzzle/thumb/theme/{$t['slug']}",
+                'thumb_url'   => PuzzleTheme::thumbUrl("{$apiBase}/puzzle/admin/thumb/theme", $t['slug'], $t['thumb_path']),
                 'sort_order'  => (int) $t['sort_order'],
                 'status'      => $t['status'],
                 'image_count' => (int) $t['image_count'],
@@ -484,7 +457,6 @@ class AdminController
 
         $input   = Response::getRequestParams();
         $slug    = trim($input['slug'] ?? '');
-        $labelFr = trim($input['label_fr'] ?? '');
 
         if ($slug === '' || !preg_match('/^[a-z0-9_-]+$/', $slug)) {
             LoggingMiddleware::logExit(422);
@@ -492,12 +464,7 @@ class AdminController
                 ['field' => 'slug', 'code' => 'invalid', 'message' => 'Le slug doit être URL-safe (a-z, 0-9, -, _).'],
             ], 422);
         }
-        if ($labelFr === '') {
-            LoggingMiddleware::logExit(422);
-            Response::error('Le label français est obligatoire', [
-                ['field' => 'label_fr', 'code' => 'required', 'message' => 'Le label français est obligatoire.'],
-            ], 422);
-        }
+        $labels = $this->readLabels($input, true);
 
         // Unicité du slug
         $check = $this->db->prepare("SELECT COUNT(*) FROM puzzle_themes WHERE slug = :slug");
@@ -530,11 +497,7 @@ class AdminController
             ]);
             $themeId = (int) $this->db->lastInsertId();
 
-            $this->upsertThemeTranslations($themeId, [
-                'fr' => $labelFr,
-                'en' => trim($input['label_en'] ?? ''),
-                'es' => trim($input['label_es'] ?? ''),
-            ]);
+            $this->saveTranslations('theme', $themeId, $labels);
 
             $this->db->commit();
         } catch (\Exception $e) {
@@ -551,11 +514,7 @@ class AdminController
             'sort_order'  => $sortOrder,
             'status'      => $status,
             'image_count' => 0,
-            'translations'=> [
-                'fr' => $labelFr,
-                'en' => trim($input['label_en'] ?? '') ?: null,
-                'es' => trim($input['label_es'] ?? '') ?: null,
-            ],
+            'translations'=> $this->allLanguages($labels),
         ], 201);
     }
 
@@ -574,7 +533,9 @@ class AdminController
             Response::error('Thème introuvable', null, 404);
         }
 
+        $this->rejectMultipart();
         $input  = Response::getRequestParams();
+        $labels = $this->readLabels($input);
         $fields = [];
         $params = [':id' => $theme['id']];
 
@@ -593,34 +554,39 @@ class AdminController
             $params[':status'] = $input['status'];
         }
 
-        // Nouveau thumbnail si fourni
-        if (isset($_FILES['thumb']) && $_FILES['thumb']['error'] === UPLOAD_ERR_OK) {
-            $thumbData        = (new AdminImageService())->processThemeThumb($slug);
-            $fields[]         = 'thumb_path = :thumb_path';
-            $params[':thumb_path'] = $thumbData['thumb_path'];
-        }
-
         if (!empty($fields)) {
             $set = implode(', ', $fields);
             $this->db->prepare("UPDATE puzzle_themes SET {$set} WHERE id = :id")->execute($params);
         }
 
-        $translations = [];
-        foreach (['fr', 'en', 'es'] as $lang) {
-            $key = "label_{$lang}";
-            if (array_key_exists($key, $input)) {
-                $translations[$lang] = trim($input[$key]);
-            }
-        }
-        if (!empty($translations)) {
-            $this->upsertThemeTranslations($theme['id'], $translations);
-        }
+        $this->saveTranslations('theme', (int) $theme['id'], $labels);
 
         $apiBase = defined('API_BASE_URL') ? rtrim(\API_BASE_URL, '/') : '';
         LoggingMiddleware::logExit(200);
         Response::success('Thème mis à jour',
             $this->formatThemeForAdmin($this->findThemeBySlug($slug), $apiBase)
         );
+    }
+
+    /** Remplace la miniature sous un nouveau nom : thumb_url change, les caches clients sont contournés. */
+    private function replaceThemeThumb(string $slug): void
+    {
+        LoggingMiddleware::logEntry();
+
+        $theme = $this->findThemeBySlug($slug);
+        if (!$theme) {
+            LoggingMiddleware::logExit(404);
+            Response::error('Thème introuvable', null, 404);
+        }
+
+        $thumb = (new AdminImageService())->processThemeThumb($slug . '-' . bin2hex(random_bytes(4)));
+        $this->db->prepare('UPDATE puzzle_themes SET thumb_path = ? WHERE id = ?')
+                 ->execute([$thumb['thumb_path'], $theme['id']]);
+        $this->deleteUpload($theme['thumb_path']);
+
+        $apiBase = defined('API_BASE_URL') ? rtrim(\API_BASE_URL, '/') : '';
+        LoggingMiddleware::logExit(200);
+        Response::success('Miniature remplacée', $this->formatThemeForAdmin($this->findThemeBySlug($slug), $apiBase));
     }
 
     private function deleteTheme(string $slug): void
@@ -638,15 +604,7 @@ class AdminController
             Response::error('Thème introuvable', null, 404);
         }
 
-        // Supprimer le thumbnail physique
-        if (!empty($theme['thumb_path'])) {
-            $base    = rtrim(PUZZLE_UPLOAD_DIR, '/');
-            $absPath = realpath($base . '/' . ltrim($theme['thumb_path'], '/'));
-            $baseDir = realpath($base);
-            if ($absPath && $baseDir && str_starts_with($absPath, $baseDir) && is_file($absPath)) {
-                unlink($absPath);
-            }
-        }
+        $this->deleteUpload($theme['thumb_path']);
 
         // Supprimer en DB (CASCADE sur puzzle_theme_translations et puzzle_image_themes)
         $this->db->prepare("DELETE FROM puzzle_themes WHERE id = :id")
@@ -872,19 +830,6 @@ class AdminController
         return $row;
     }
 
-    private function upsertImageTranslations(int $imageId, array $translations): void
-    {
-        $stmt = $this->db->prepare("
-            INSERT INTO puzzle_image_translations (image_id, lang, label)
-            VALUES (:image_id, :lang, :label)
-            ON DUPLICATE KEY UPDATE label = VALUES(label)
-        ");
-        foreach ($translations as $lang => $label) {
-            if ($label === '') continue;
-            $stmt->execute([':image_id' => $imageId, ':lang' => $lang, ':label' => $label]);
-        }
-    }
-
     private function formatImageForAdmin(array $row, string $apiBase): array
     {
         $uid = $row['uid'];
@@ -929,24 +874,11 @@ class AdminController
         return $row;
     }
 
-    private function upsertThemeTranslations(int $themeId, array $translations): void
-    {
-        $stmt = $this->db->prepare("
-            INSERT INTO puzzle_theme_translations (theme_id, lang, label)
-            VALUES (:theme_id, :lang, :label)
-            ON DUPLICATE KEY UPDATE label = VALUES(label)
-        ");
-        foreach ($translations as $lang => $label) {
-            if ($label === '') continue;
-            $stmt->execute([':theme_id' => $themeId, ':lang' => $lang, ':label' => $label]);
-        }
-    }
-
     private function formatThemeForAdmin(array $row, string $apiBase): array
     {
         return [
             'slug'        => $row['slug'],
-            'thumb_url'   => "{$apiBase}/puzzle/thumb/theme/{$row['slug']}",
+            'thumb_url'   => PuzzleTheme::thumbUrl("{$apiBase}/puzzle/admin/thumb/theme", $row['slug'], $row['thumb_path']),
             'sort_order'  => (int) $row['sort_order'],
             'status'      => $row['status'],
             'image_count' => (int) $row['image_count'],
@@ -957,6 +889,84 @@ class AdminController
     // -----------------------------------------------------------------------
     // Helpers généraux
     // -----------------------------------------------------------------------
+
+    /**
+     * Champs label_{langue} reçus : [langue => nom], '' = nom à effacer.
+     * label_fr ne peut pas être vide ; $frRequired : il doit aussi être présent.
+     */
+    private function readLabels(array $input, bool $frRequired = false): array
+    {
+        $labels = [];
+        foreach (Lang::ALL as $lang) {
+            $field = "label_{$lang}";
+            if (!array_key_exists($field, $input) && !($lang === 'fr' && $frRequired)) {
+                continue;
+            }
+            $value = $input[$field] ?? '';
+            $label = is_scalar($value) ? trim((string) $value) : '';
+
+            if ($lang === 'fr' && $label === '') {
+                LoggingMiddleware::logExit(422);
+                Response::error('Le label français est obligatoire', [
+                    ['field' => $field, 'code' => 'required', 'message' => 'Le label français est obligatoire.'],
+                ], 422);
+            }
+            if (mb_strlen($label) > 255) {
+                LoggingMiddleware::logExit(422);
+                Response::error("{$field} trop long (max 255 car.)", [
+                    ['field' => $field, 'code' => 'max_length', 'message' => 'Le nom dépasse 255 caractères.'],
+                ], 422);
+            }
+            $labels[$lang] = $label;
+        }
+        return $labels;
+    }
+
+    /** Enregistre les noms ; un nom vide supprime la traduction. $type : image | theme. */
+    private function saveTranslations(string $type, int $id, array $labels): void
+    {
+        $table  = "puzzle_{$type}_translations";
+        $delete = $this->db->prepare("DELETE FROM {$table} WHERE {$type}_id = ? AND lang = ?");
+        $upsert = $this->db->prepare(
+            "INSERT INTO {$table} ({$type}_id, lang, label) VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE label = VALUES(label)"
+        );
+        foreach ($labels as $lang => $label) {
+            $label === '' ? $delete->execute([$id, $lang]) : $upsert->execute([$id, $lang, $label]);
+        }
+    }
+
+    /** Réponse de création : toutes les langues, null si non renseignée. */
+    private function allLanguages(array $labels): array
+    {
+        $all = [];
+        foreach (Lang::ALL as $lang) {
+            $all[$lang] = ($labels[$lang] ?? '') !== '' ? $labels[$lang] : null;
+        }
+        return $all;
+    }
+
+    /** PHP ne lit pas un corps multipart envoyé en PUT : mieux vaut un refus qu'un 200 sans effet. */
+    private function rejectMultipart(): void
+    {
+        if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') === 0) {
+            LoggingMiddleware::logExit(415);
+            Response::error('Corps JSON attendu (multipart non lu en PUT)', ['code' => 'JSON_REQUIRED'], 415);
+        }
+    }
+
+    /** Supprime un fichier de PUZZLE_UPLOAD_DIR (protection anti-traversal). */
+    private function deleteUpload(?string $relativePath): void
+    {
+        if (empty($relativePath)) {
+            return;
+        }
+        $baseDir = realpath(rtrim(PUZZLE_UPLOAD_DIR, '/'));
+        $absPath = realpath(rtrim(PUZZLE_UPLOAD_DIR, '/') . '/' . ltrim($relativePath, '/'));
+        if ($absPath && $baseDir && str_starts_with($absPath, $baseDir) && is_file($absPath)) {
+            unlink($absPath);
+        }
+    }
 
     private function nextSortOrder(string $table): int
     {

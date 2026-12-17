@@ -62,6 +62,8 @@ GET /puzzle/admin/thumb/theme/{slug}  → miniature du thème
 ```
 
 Ces URLs sont directement retournées dans les champs `thumb_url` et `full_url` de toutes les réponses.
+Les utiliser telles quelles : `thumb_url` d'un thème reçoit `?v=…` après un remplacement de miniature.
+Les images et thèmes inactifs sont servis par ces routes, jamais par celles des joueurs.
 
 > **Attention** : les routes `/puzzle/thumb/{uid}` et `/puzzle/image/{uid}` (sans `/admin/`) exigent un `device_token` d'appareil mobile et retourneront `401` si appelées avec un JWT admin.
 
@@ -79,14 +81,14 @@ POST /auth/login
 GET /puzzle/admin/images
 Authorization: Bearer eyJ...
 → { success: true, data: [...], pagination: { total, page, per_page, last_page } }
-  Chaque image : { uid, thumb_url, full_url, is_carousel, sort_order, status, translations: { fr, en, es }, created_at }
+  Chaque image : { uid, thumb_url, full_url, is_carousel, sort_order, status, translations: { fr, en, es, de, pt }, created_at }
 
 # 3. Ajouter une image (multipart/form-data)
 POST /puzzle/admin/images
 Authorization: Bearer eyJ...
 Content-Type: multipart/form-data
 { image: <file.jpg>, label_fr: "Coucher de soleil", status: "active" }
-→ { success: true, data: { uid: "abc-...", thumb_url: "http://.../puzzle/admin/thumb/abc-...", full_url: "...", status: "active", translations: { fr: "Coucher de soleil", en: null, es: null } } }
+→ { success: true, data: { uid: "abc-...", thumb_url: "http://.../puzzle/admin/thumb/abc-...", full_url: "...", status: "active", translations: { fr: "Coucher de soleil", en: null, es: null, de: null, pt: null } } }
 
 # 4. Réordonner les images
 PUT /puzzle/admin/images/reorder
@@ -98,7 +100,7 @@ Authorization: Bearer eyJ...
 POST /puzzle/admin/themes
 Authorization: Bearer eyJ...
 { thumb: <miniature.jpg>, slug: "nature", label_fr: "Nature", label_en: "Nature" }
-→ { success: true, data: { slug: "nature", thumb_url: "http://.../puzzle/admin/thumb/theme/nature", sort_order: 1, status: "active", image_count: 0, translations: { fr: "Nature", en: "Nature", es: null } } }
+→ { success: true, data: { slug: "nature", thumb_url: "http://.../puzzle/admin/thumb/theme/nature", sort_order: 1, status: "active", image_count: 0, translations: { fr: "Nature", en: "Nature", es: null, de: null, pt: null } } }
 
 # 6. Assigner des images à un thème
 PUT /puzzle/admin/themes/nature/images
@@ -178,6 +180,8 @@ Corps `multipart/form-data` :
 | `label_fr` | string | oui | Label français |
 | `label_en` | string | non | Label anglais |
 | `label_es` | string | non | Label espagnol |
+| `label_de` | string | non | Label allemand |
+| `label_pt` | string | non | Label portugais |
 | `status` | string | non | `active` (défaut) ou `inactive` |
 | `sort_order` | integer | non | Position dans le carrousel ; auto-calculé si absent |
 
@@ -195,7 +199,9 @@ Réponse `201` :
     "translations": {
       "fr": "Coucher de soleil",
       "en": null,
-      "es": null
+      "es": null,
+      "de": null,
+      "pt": null
     }
   }
 }
@@ -246,9 +252,8 @@ Corps JSON (tous les champs sont optionnels) :
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `label_fr` | string | Nouveau label français |
-| `label_en` | string | Nouveau label anglais |
-| `label_es` | string | Nouveau label espagnol |
+| `label_fr` | string | Nouveau label français ; vide : `422` |
+| `label_en`, `label_es`, `label_de`, `label_pt` | string | Nouveau label ; vide : la traduction est effacée |
 | `status` | string | `active` ou `inactive` |
 | `sort_order` | integer | Nouvelle position dans le carrousel |
 | `is_carousel` | boolean | Inclure (`true`) ou exclure (`false`) du carrousel |
@@ -292,7 +297,8 @@ Supprime l'image, ses traductions et ses fichiers physiques (full + thumb).
 | --- | --- | --- |
 | GET | `/puzzle/admin/themes` | Lister les thèmes |
 | POST | `/puzzle/admin/themes` | Créer un thème (multipart) |
-| PUT | `/puzzle/admin/themes/{slug}` | Modifier label / miniature / statut |
+| PUT | `/puzzle/admin/themes/{slug}` | Modifier label / statut / ordre (JSON) |
+| POST | `/puzzle/admin/themes/{slug}/thumb` | Remplacer la miniature (multipart) |
 | DELETE | `/puzzle/admin/themes/{slug}` | Supprimer un thème |
 | PUT | `/puzzle/admin/themes/{slug}/images` | Remplacer la liste d'images du thème |
 
@@ -332,6 +338,8 @@ Corps `multipart/form-data` :
 | `label_fr` | string | oui | Label français |
 | `label_en` | string | non | Label anglais |
 | `label_es` | string | non | Label espagnol |
+| `label_de` | string | non | Label allemand |
+| `label_pt` | string | non | Label portugais |
 | `status` | string | non | `active` (défaut) ou `inactive` |
 | `sort_order` | integer | non | Position ; auto-calculé si absent |
 
@@ -347,7 +355,7 @@ Réponse `201` :
     "sort_order": 1,
     "status": "active",
     "image_count": 0,
-    "translations": { "fr": "Nature", "en": "Nature", "es": null }
+    "translations": { "fr": "Nature", "en": "Nature", "es": null, "de": null, "pt": null }
   }
 }
 ```
@@ -360,14 +368,12 @@ Réponse `201` :
 
 ### PUT /puzzle/admin/themes/{slug}
 
-Corps `multipart/form-data` (tous les champs optionnels) :
+Corps JSON (tous les champs sont optionnels). Un corps multipart est refusé : `415`, code `JSON_REQUIRED`.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `thumb` | file | Nouvelle miniature (remplace l'ancienne) |
-| `label_fr` | string | Nouveau label français |
-| `label_en` | string | Nouveau label anglais |
-| `label_es` | string | Nouveau label espagnol |
+| `label_fr` | string | Nouveau label français ; vide : `422` |
+| `label_en`, `label_es`, `label_de`, `label_pt` | string | Nouveau label ; vide : la traduction est effacée |
 | `status` | string | `active` ou `inactive` |
 | `sort_order` | integer | Nouvelle position |
 
@@ -387,6 +393,16 @@ Réponse `200` — retourne l'objet thème complet après modification :
   }
 }
 ```
+
+### POST /puzzle/admin/themes/{slug}/thumb
+
+Corps `multipart/form-data`, champ `thumb` (JPEG ou PNG, max 5 Mo). Réponse `200` : l'objet thème complet,
+avec un nouveau `thumb_url`. L'ancien fichier est supprimé.
+
+| Code | Cause |
+| --- | --- |
+| 404 | Slug introuvable |
+| 422 | Fichier absent, trop lourd ou d'un format non supporté |
 
 ### DELETE /puzzle/admin/themes/{slug}
 
@@ -442,6 +458,7 @@ Une image peut être `status: active` mais `is_carousel: false` — elle est alo
 | 403 | Rôle insuffisant |
 | 404 | Ressource introuvable (UID / slug) |
 | 409 | Conflit : slug déjà existant, ou image utilisée dans session active |
+| 415 | Corps multipart envoyé à un `PUT` : envoyer du JSON |
 | 422 | Données invalides (champ requis manquant, format incorrect) |
 | 500 | Erreur serveur (traitement GD, fichier inaccessible) |
 

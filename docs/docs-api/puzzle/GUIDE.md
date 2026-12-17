@@ -28,7 +28,7 @@ Version 2.0.0 · Base URL : `/v2/puzzle`
 
 Le plugin Puzzle fournit une API REST pour une application mobile de puzzle (Flutter).
 **Toutes les fonctions sont gratuites et aucun compte n'est requis**, sauf pour les parties
-partagées et la récupération d'une sauvegarde par pseudonyme : l'authentification repose sur un token d'appareil opaque,
+partagées par pseudonyme et la récupération d'une sauvegarde par pseudonyme : l'authentification repose sur un token d'appareil opaque,
 généré une fois à l'installation.
 
 Depuis v2.7.0, l'enregistrement d'appareil et le pseudonyme sont gérés par les modules
@@ -46,7 +46,7 @@ Fonctionnalités du plugin :
 - Carrousel de 30 images
 - Banque d'images par thèmes
 - Sauvegarde de la progression en ligne + récupération sur un autre appareil du même compte
-- Casse-têtes partagés en temps réel entre deux comptes
+- Casse-têtes partagés en temps réel : par lien jusqu'à 6 joueurs sans compte, ou entre deux comptes
 
 ---
 
@@ -72,11 +72,11 @@ Authorization: Bearer {device_token}
 | Mode | Condition | Endpoints accessibles |
 | --- | --- | --- |
 | Public | Aucun | `POST /v2/devices/android/register` uniquement |
-| Appareil | `device_token` valide, sans compte | Carrousel, thèmes, livraison images, sauvegarde |
-| Compte | `device_token` lié à un compte non suspendu | Tout, y compris parties partagées et `backup/claim` |
+| Appareil | `device_token` valide, sans compte | Carrousel, thèmes, livraison images, sauvegarde, parties partagées par lien |
+| Compte | `device_token` lié à un compte non suspendu | Tout, y compris parties par pseudonyme et `backup/claim` |
 
 Un compte **en attente d'approbation** (`pending`) suffit : lien d'appareil, pseudonyme puzzle
-et parties partagées lui sont ouverts.
+et parties par pseudonyme lui sont ouverts.
 
 ---
 
@@ -157,7 +157,7 @@ Regrouper les sauvegardes côté client (ex. à la pause de l'app) plutôt qu'à
 
 ## Pseudonyme
 
-Le pseudonyme est **requis** avant de créer ou rejoindre un casse-tête partagé, et pour
+Le pseudonyme est **requis** avant de créer une partie par pseudonyme ou d'y être invité, et pour
 récupérer une sauvegarde par pseudonyme. Il est unique sur tout le serveur.
 
 Géré par le module WebDevice :
@@ -175,7 +175,7 @@ Erreur `409 PSEUDONYM_TAKEN` si déjà utilisé. Détails : [../webdevice/GUIDE.
 
 ## Liaison à un compte cmem2
 
-Un appareil doit être lié à un compte cmem2 pour les parties partagées et pour récupérer
+Un appareil doit être lié à un compte cmem2 pour les parties par pseudonyme et pour récupérer
 une sauvegarde par pseudonyme. Un compte en attente d'approbation convient.
 
 ```txt
@@ -205,7 +205,7 @@ Réponses :
 ## Carrousel d'images
 
 Le carrousel contient **30 images actives** triées par `sort_order`.
-Les labels sont traduits selon le header `Accept-Language` (`fr` | `en` | `es`, repli sur `fr`).
+Les labels sont traduits selon le header `Accept-Language` (`fr` | `en` | `es` | `de` | `pt`, repli sur `fr`).
 
 ### Charger le carrousel
 
@@ -381,7 +381,8 @@ Réponses :
 Copie sur l'appareil courant la sauvegarde d'un autre appareil du **même compte**
 (migration d'appareil, passage Android ↔ web). L'appareil appelant doit être lié au compte
 propriétaire du pseudonyme : un pseudonyme est visible des partenaires de jeu et n'autorise
-rien à lui seul. Le serveur cherche la sauvegarde la plus récente (appareils Android, puis web).
+rien à lui seul. Le serveur rend la sauvegarde la plus récente des **autres** appareils du compte,
+Android ou web ; celle de l'appareil appelant est ignorée.
 
 ```txt
 POST /v2/puzzle/backup/claim
@@ -401,19 +402,123 @@ Réponses :
 | 401 | Token d'appareil absent ou expiré |
 | 403 | Appareil non lié au compte propriétaire — code `BACKUP_CLAIM_FORBIDDEN` (même réponse si le pseudonyme n'existe pas) |
 | 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
-| 404 | Le compte n'a aucune sauvegarde — code `BACKUP_NOT_FOUND` |
+| 404 | Aucune sauvegarde sur un autre appareil du compte — code `BACKUP_NOT_FOUND` |
 | 422 | Champ `pseudonym` absent — code `PSEUDONYM_REQUIRED` |
 
 ---
 
 ## Casse-têtes partagés
 
-> Réservé à un appareil lié à un compte (en attente ou approuvé), avec un pseudonyme défini.
-> Appareil non lié : `401 AUTH_REQUIRED`. Synchronisation par polling (2–3 s).
+> Deux façons de jouer :
+>
+> - **par lien** : sans compte, jusqu'à 6 joueurs, chacun choisit un nom pour la partie ;
+> - **par pseudonyme** : deux comptes (en attente ou approuvés) avec un pseudonyme défini.
+>   Appareil non lié : `401 AUTH_REQUIRED`.
+>
+> Les routes de jeu sont les mêmes. Synchronisation par polling (2–3 s).
 > L'état des pièces est **autoritaire côté serveur** : chaque déplacement suit la séquence
 > `pick` (prise, verrou exclusif) → `drop` (pose).
 
-### Créer un casse-tête partagé
+### Créer une partie par lien
+
+```txt
+POST /v2/puzzle/shared
+Authorization: Bearer {device_token}
+Content-Type: application/json
+
+{
+  "image_uid": "img-uid-abc",
+  "piece_count": 24,
+  "rows": 4,
+  "cols": 6,
+  "piece_type": "jigsaw",
+  "rotation_enabled": true,
+  "display_name": "Alice"
+}
+```
+
+| Champ | Type | Détail |
+| --- | --- | --- |
+| `rows`, `cols` | integer, requis | Grille exacte ; `rows` × `cols` = `piece_count` |
+| `piece_type` | string, optionnel | `jigsaw` (défaut) ou `square` |
+| `rotation_enabled` | boolean, optionnel | `false` par défaut. Si `true`, le serveur tire l'orientation de départ de chaque pièce (0 à 3), la même pour tous |
+
+Ces quatre réglages reviennent dans la création, `join`, la liste et `state`. Pour une partie par
+pseudonyme, `rows` et `cols` valent `null`.
+
+Réponses :
+
+| Code | Signification |
+| --- | --- |
+| 201 | Champs d'un élément de la [liste](#lister-ses-casse-têtes-partagés-actifs) + `invite_code` et `invite_expires_at` |
+| 404 | Image inactive ou introuvable |
+| 409 | Déjà 10 parties actives sur cet appareil — code `TOO_MANY_GAMES` |
+| 422 | Champ manquant, nom ou réglage invalide, `piece_count` hors de 2 à 1 000 |
+
+`display_name` : 1 à 30 lettres, chiffres, espaces ou `_ . - '`.
+
+`invite_code` n'est renvoyé **qu'une fois** et expire après 48 h (`invite_expires_at`, avec fuseau). L'app construit elle-même le lien
+à partager. Placer le code dans le fragment (`https://…/#join=CODE`) : il n'apparaît alors ni dans
+les journaux du serveur web ni dans l'en-tête `Referer`.
+
+### Rejoindre une partie par lien
+
+```txt
+POST /v2/puzzle/shared/join
+Authorization: Bearer {device_token}
+Content-Type: application/json
+
+{
+  "code": "{invite_code}",
+  "display_name": "Bob"
+}
+```
+
+Réponses :
+
+| Code | Signification |
+| --- | --- |
+| 200 | Champs d'un élément de la liste, dont `uid` et `players`. Un appareil déjà joueur garde sa place et son nom |
+| 404 | Code inconnu, expiré ou remplacé — code `INVITE_INVALID` |
+| 409 | `GAME_FULL` (6 joueurs), `NAME_TAKEN` (proposer un autre nom) ou `TOO_MANY_GAMES` |
+| 422 | `code` ou `display_name` manquant ou invalide |
+| 429 | 20 codes erronés par heure et par IP — code `RATE_LIMITED`, en-tête `Retry-After` |
+
+### Renouveler l'invitation
+
+```txt
+POST /v2/puzzle/shared/{shared_uid}/invite
+Authorization: Bearer {device_token}
+```
+
+Réservé au créateur d'une partie par lien. Renvoie `invite_code` et `invite_expires_at` ; l'ancien
+code cesse de fonctionner, les joueurs déjà présents restent.
+
+| Code | Signification |
+| --- | --- |
+| 200 | `{ data: { invite_code, invite_expires_at } }` |
+| 403 | Non-créateur — code `NOT_CREATOR` |
+| 409 | Partie créée par pseudonyme — code `NOT_LINK_GAME` |
+
+### Joueurs
+
+`players` est présent dans la liste, `state` et `events` :
+
+```json
+[
+  { "seat": 1, "name": "Alice", "is_creator": true, "is_you": true, "active": true },
+  { "seat": 2, "name": "Bob", "is_creator": false, "is_you": false, "active": true }
+]
+```
+
+- `seat` (1 à `max_players`) est stable tant que le joueur reste : s'en servir pour les couleurs.
+- `active` : le joueur a appelé une route de cette partie il y a moins de 10 s.
+- Pièces et événements portent `by_seat` et `held_by_seat` ; `by` et `held_by` donnent le nom.
+  Ces champs sont `null` si le joueur a quitté la partie.
+- `creator_pseudo`, `partner_pseudo` (noms des autres, séparés par une virgule) et `partner_active`
+  restent servis pour les clients à deux joueurs.
+
+### Créer une partie par pseudonyme
 
 ```txt
 POST /v2/puzzle/shared
@@ -434,12 +539,12 @@ Réponses :
 | Code | Signification |
 | --- | --- |
 | 201 | `{ data: { uid, image_uid, piece_count, creator_pseudo, partner_pseudo, completion, is_creator, partner_active, status } }` |
-| 401 | Token d'appareil absent ou expiré |
+| 401 | Token d'appareil absent ou expiré, ou appareil non lié à un compte — code `AUTH_REQUIRED` |
 | 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Image inactive ou introuvable |
 | 404 | Partenaire introuvable ou suspendu — code `PARTNER_NOT_FOUND` |
 | 409 | Partie active déjà en cours avec ce partenaire — code `ALREADY_IN_GAME` |
-| 422 | Champ requis manquant ou `piece_count` \< 2 |
+| 422 | Champ requis manquant ou `piece_count` hors de 2 à 1 000 |
 
 ### Lister ses casse-têtes partagés actifs
 
@@ -467,6 +572,11 @@ Réponse :
         "creator_pseudo": "JoueurDuDimanche",
         "partner_pseudo": "AutreJoueur",
         "partner_active": false,
+        "max_players": 2,
+        "players": [
+          { "seat": 1, "name": "JoueurDuDimanche", "is_creator": true, "is_you": true, "active": true },
+          { "seat": 2, "name": "AutreJoueur", "is_creator": false, "is_you": false, "active": false }
+        ],
         "last_activity_at": "2026-04-07T14:00:00Z"
       }
     ]
@@ -476,8 +586,9 @@ Réponse :
 
 ### Charger l'état complet
 
-À appeler à l'ouverture de l'écran de jeu. Retourne toutes les pièces + le `last_event_id`
-à utiliser pour le polling incrémental.
+À appeler à l'ouverture de l'écran de jeu. Retourne les pièces sorties du bac et le `last_event_id`
+à utiliser pour le polling incrémental. Une pièce absente est dans le bac. Avec `rotation_enabled`,
+les pièces du bac sont renvoyées aussi (`state: "tray"`), avec leur orientation.
 
 ```txt
 GET /v2/puzzle/shared/{shared_uid}/state
@@ -492,12 +603,18 @@ Réponse :
     "shared_uid": "sh-uid-xyz",
     "image_uid": "img-uid-abc",
     "piece_count": 100,
+    "rows": 10,
+    "cols": 10,
+    "piece_type": "jigsaw",
+    "rotation_enabled": false,
     "seed": 42195,
     "completion": 42,
     "last_event_id": 318,
     "pieces": [
-      { "piece_id": 0, "state": "floating", "x": 0.12, "y": 0.45, "rotation": 1, "held_by": null, "by": "AutreJoueur" }
-    ]
+      { "piece_id": 0, "state": "floating", "x": 0.12, "y": 0.45, "rotation": 1, "held_by": null, "held_by_seat": null, "by": "AutreJoueur", "by_seat": 2 }
+    ],
+    "max_players": 2,
+    "players": []
   }
 }
 ```
@@ -506,7 +623,7 @@ Réponse :
 
 À appeler quand le joueur saisit une pièce. Pose un **verrou exclusif** : la pièce passe
 à l'état `held` pour cet utilisateur. Refusé si la pièce est verrouillée (placée) ou
-déjà tenue par le partenaire.
+déjà tenue par un autre joueur.
 
 ```txt
 POST /v2/puzzle/shared/{shared_uid}/pick
@@ -522,15 +639,28 @@ Réponses :
 
 | Code | Signification |
 | --- | --- |
-| 200 | `{ data: { piece_id: 0, state: "held", held_by: "JoueurDuDimanche", event_id: 319 } }` |
+| 200 | `{ data: { piece_id: 0, state: "held", held_by: "JoueurDuDimanche", held_by_seat: 1, event_id: 319 } }` |
 | 401 | Token d'appareil absent ou expiré |
 | 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou archivé — code `SHARED_NOT_FOUND` |
-| 409 | Pièce déjà tenue par le partenaire |
+| 409 | Pièce déjà tenue par un autre joueur |
 | 422 | `piece_id` manquant |
 | 423 | Pièce déjà placée définitivement — code `LOCKED` |
 
-> Si 409 ou 423 : refuser la saisie localement.
+> Si 409 ou 423 : refuser la saisie localement. `errors.piece_id` donne la pièce en cause.
+
+**Plusieurs pièces** : envoyer `piece_ids` à la place de `piece_id`, jusqu'à `piece_count` pièces. C'est
+tout ou rien : si l'une est verrouillée ou tenue par un autre joueur, aucune n'est prise.
+
+```txt
+{ "piece_ids": [3, 4, 9] }
+→ 200 { data: { piece_ids: [3, 4, 9], state: "held", held_by: "Alice", held_by_seat: 1, event_id: 322 } }
+→ 409 { errors: { code: "HELD_BY_OTHER", piece_id: 4 } }
+→ 423 { errors: { code: "LOCKED", piece_id: 4 } }
+```
+
+Une pièce tenue plus de 30 s est relâchée par le serveur. Pour un long déplacement, rappeler `pick`
+sur les mêmes pièces relance le délai.
 
 ### Poser une pièce (drop)
 
@@ -571,18 +701,39 @@ Réponses :
 | 409 | Pièce non tenue par l'appelant — refaire `/pick` |
 | 422 | `piece_id` requis ; `x` et `y` requis sauf si `to_tray=true` |
 
+**Plusieurs pièces** : envoyer `pieces`. Elles doivent toutes être tenues par l'appelant, sinon
+`409 NOT_HELD_BY_YOU` avec `errors.piece_id`, et rien n'est posé.
+
+```txt
+{ "pieces": [
+    { "piece_id": 3, "x": 0.250000, "y": 0.600000, "rotation": 0, "locked": false },
+    { "piece_id": 4, "x": 0.416667, "y": 0.600000, "rotation": 0, "locked": false },
+    { "piece_id": 9, "to_tray": true } ] }
+→ 200 { data: { event_id: 324, completion: 43 } }
+```
+
+Règles des parties par lien :
+
+- `x` et `y` sont rendus tels que reçus (double précision, 12 décimales au moins). Le serveur ne
+  connaît pas les blocs : l'application les retrouve à partir des positions.
+- Seul `locked: true` verrouille une pièce, à la position envoyée. Le verrouillage automatique par
+  proximité ne vaut que pour les parties par pseudonyme.
+- `rotation` absente : orientation inchangée, y compris au retour dans le bac. Hors de 0 à 3 : `422`.
+- Les événements d'un même appel sont toujours lus ensemble par `/events`.
+
 > Séquence : `/pick` à la saisie, `/drop` au relâchement. Appliquer le mouvement localement
 > **avant** d'attendre la réponse (fire-and-forget UI).
 
-### Polling des événements du partenaire
+### Polling des événements
 
 ```txt
 GET /v2/puzzle/shared/{shared_uid}/events?after={last_event_id}
 Authorization: Bearer {device_token}
 ```
 
-Retourne les événements des **deux** joueurs ; `by` donne l'auteur. `partner_active = true` si le partenaire
-a été vu il y a moins de 10 s.
+Retourne les événements de **tous** les joueurs ; `by` et `by_seat` donnent l'auteur.
+`partner_active = true` si au moins un autre joueur a été vu il y a moins de 10 s. La réponse contient
+aussi `players` : comparer à la liste précédente pour signaler une arrivée ou un départ.
 
 Réponses :
 
@@ -609,7 +760,11 @@ POST /v2/puzzle/shared/{shared_uid}/leave
 Authorization: Bearer {device_token}
 ```
 
-Archive le partagé pour **les deux participants**. Accessible au créateur comme au partenaire.
+Les pièces tenues sont relâchées.
+
+- Partie par lien : la place se libère et les autres continuent. Archivée au départ du dernier joueur.
+  Si le créateur part, le plus ancien joueur restant prend son rôle (`is_creator` dans `players`).
+- Partie par pseudonyme : archivée pour **les deux participants**.
 
 Réponses :
 
@@ -645,19 +800,24 @@ Réponses :
 | Code | HTTP | Description |
 | --- | --- | --- |
 | `DEVICE_NOT_FOUND` | 401 / 404 | Token d'appareil inconnu ou expiré |
-| `AUTH_REQUIRED` | 401 | Parties partagées : appareil non lié à un compte |
+| `AUTH_REQUIRED` | 401 | Invitation par pseudonyme : appareil non lié à un compte |
 | `ACCOUNT_SUSPENDED` | 403 | Compte lié suspendu |
-| `RATE_LIMITED` | 429 | Trop de sauvegardes ou de nouveaux appareils, voir [Accès gratuit et limites](#accès-gratuit-et-limites) |
+| `RATE_LIMITED` | 429 | Trop de sauvegardes, de nouveaux appareils ou de codes d'invitation erronés, voir [Accès gratuit et limites](#accès-gratuit-et-limites) |
 | `PSEUDONYM_TAKEN` | 409 | Pseudonyme déjà utilisé par un autre appareil |
 | `BACKUP_CLAIM_FORBIDDEN` | 403 | Appareil non lié au compte propriétaire du pseudonyme (backup/claim) |
 | `PSEUDONYM_REQUIRED` | 422 | Champ `pseudonym` absent (backup/claim) |
-| `BACKUP_NOT_FOUND` | 404 | Aucune sauvegarde pour ce pseudonyme (backup/claim) |
+| `BACKUP_NOT_FOUND` | 404 | Aucune sauvegarde sur un autre appareil du compte (backup/claim) |
 | `NO_REPLACEMENT_AVAILABLE` | 404 | Aucune image de remplacement disponible |
 | `ALREADY_REPLACED_TODAY` | 429 | Un remplacement a déjà eu lieu aujourd'hui |
 | `THEME_NOT_FOUND` | 404 | Slug de thème inexistant ou inactif |
 | `PARTNER_NOT_FOUND` | 404 | Pseudonyme partenaire introuvable ou compte suspendu |
 | `ALREADY_IN_GAME` | 409 | Partie active déjà en cours avec ce partenaire |
 | `SHARED_NOT_FOUND` | 404 | Casse-tête partagé introuvable ou archivé |
+| `INVITE_INVALID` | 404 | Code d'invitation inconnu, expiré ou remplacé |
+| `GAME_FULL` | 409 | Partie par lien complète |
+| `NAME_TAKEN` | 409 | Nom déjà pris dans la partie |
+| `TOO_MANY_GAMES` | 409 | 10 parties actives au maximum par appareil |
+| `NOT_LINK_GAME` | 409 | Pas d'invitation par lien pour une partie par pseudonyme |
 | `NOT_CREATOR` | 403 | Action réservée au créateur du partagé |
 | `LOCKED` | 423 | Pièce déjà placée définitivement (pick) |
 
@@ -684,7 +844,7 @@ Si 401 reçu sur n'importe quel endpoint :
 
 ### Langue des labels
 
-Envoyer `Accept-Language: fr` (ou `en` / `es`) dans toutes les requêtes pour obtenir
+Envoyer `Accept-Language: fr` (ou `en` / `es` / `de` / `pt`) dans toutes les requêtes pour obtenir
 les labels traduits des images et des thèmes.
 
 ### Chargement des images protégées

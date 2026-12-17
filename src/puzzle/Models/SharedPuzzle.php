@@ -3,6 +3,7 @@
 namespace Puzzle\Models;
 
 use AuthGroups\Models\BaseModel;
+use AuthGroups\Utils\DateHelper;
 use PDO;
 
 class SharedPuzzle extends BaseModel
@@ -24,109 +25,170 @@ class SharedPuzzle extends BaseModel
     {
         $stmt = $this->getDb()->prepare("
             INSERT INTO puzzle_shared
-                (shared_uid, image_id, piece_count, seed, creator_id, partner_id, completion, status)
-            VALUES (?, ?, ?, ?, ?, ?, 0, 'active')
+                (shared_uid, image_id, piece_count, grid_rows, grid_cols, piece_type, rotation_enabled, seed, creator_id, partner_id, max_players, completion, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active')
         ");
         $stmt->execute([
             $data['shared_uid'],
             $data['image_id'],
             $data['piece_count'],
+            $data['rows'] ?? null,
+            $data['cols'] ?? null,
+            $data['piece_type'] ?? 'jigsaw',
+            empty($data['rotation_enabled']) ? 0 : 1,
             $data['seed'] ?? null,
-            $data['creator_id'],
-            $data['partner_id'],
+            $data['creator_id'] ?? null,
+            $data['partner_id'] ?? null,
+            $data['max_players'] ?? 2,
         ]);
         return (int) $this->getDb()->lastInsertId();
     }
 
-    /** Retourne un partagé actif par shared_uid, en vérifiant que user_id est créateur ou partenaire. */
-    public function findActiveByUidAndUser(string $sharedUid, int $userId): ?array
+    /** Pose un nouveau code d'invitation (seul le hachage est stocké) ; l'ancien cesse de fonctionner. */
+    public function setInvite(int $id, string $code, int $hours): void
     {
-        $stmt = $this->getDb()->prepare("
-            SELECT ps.*
-            FROM puzzle_shared ps
-            WHERE ps.shared_uid = ?
-              AND ps.status = 'active'
-              AND (ps.creator_id = ? OR ps.partner_id = ?)
-        ");
-        $stmt->execute([$sharedUid, $userId, $userId]);
-        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        $this->getDb()->prepare(
+            'UPDATE puzzle_shared SET join_code_hash = ?, join_expires_at = NOW() + INTERVAL ? HOUR WHERE id = ?'
+        )->execute([hash('sha256', $code), $hours, $id]);
+    }
+
+    /** ID de la partie active désignée par un code valide, ou null. */
+    public function findIdByInvite(string $code): ?int
+    {
+        $stmt = $this->getDb()->prepare(
+            "SELECT id FROM puzzle_shared
+              WHERE join_code_hash = ? AND join_expires_at > NOW() AND status = 'active'"
+        );
+        $stmt->execute([hash('sha256', $code)]);
+        return ((int) $stmt->fetchColumn()) ?: null;
     }
 
     /**
-     * Retourne tous les partagés actifs d'un utilisateur (créateur ou partenaire).
-     *
-     * @param int    $userId          ID de l'utilisateur appelant
-     * @param string $appId           App ID (pour pseudonymes et présence)
-     * @param int    $pollActiveWindow Fenêtre en secondes pour déterminer si le partenaire est actif
+     * Donne à l'appareil la première place libre.
+     * Retourne null si c'est fait (ou s'il jouait déjà), sinon le code d'erreur.
      */
-    public function listActiveForUser(int $userId, string $appId, int $pollActiveWindow = 10): array
+    public function join(int $sharedId, array $device, string $name, string $appId, int $maxGames): ?string
     {
+        $db      = $this->getDb();
+        $players = new SharedPlayer();
+        $db->beginTransaction();
+        try {
+            // Verrou sur la partie : deux arrivées simultanées ne prennent pas la même place
+            $stmt = $db->prepare("SELECT max_players FROM puzzle_shared WHERE id = ? AND status = 'active' FOR UPDATE");
+            $stmt->execute([$sharedId]);
+            $max     = (int) $stmt->fetchColumn();
+            $current = $players->byGames([$sharedId], $device, $appId, 0)[$sharedId] ?? [];
+            $names   = array_map(fn($p) => mb_strtolower((string) $p['name']), $current);
+
+            $error = match (true) {
+                $max === 0                                                    => 'INVITE_INVALID',
+                in_array(true, array_column($current, 'is_you'), true)        => null,
+                count($current) >= $max                                       => 'GAME_FULL',
+                in_array(mb_strtolower($name), $names, true)                  => 'NAME_TAKEN',
+                $players->countActiveGames($device) >= $maxGames              => 'TOO_MANY_GAMES',
+                default                                                       => '',
+            };
+            if ($error === '') {
+                $seat = min(array_diff(range(1, $max), array_column($current, 'seat')));
+                $players->add($sharedId, $seat, false, $device, SharedPlayer::meParams($device)[2], $name);
+                $error = null;
+            }
+            $db->commit();
+            return $error;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Parties actives de l'appareil (ou de son compte), ou la seule partie $onlyId.
+     * creator_pseudo, partner_pseudo et partner_active servent les clients à deux joueurs ;
+     * les autres lisent players[].
+     */
+    public function listActiveForDevice(array $device, string $appId, int $pollActiveWindow = 10, ?int $onlyId = null): array
+    {
+        $me   = SharedPlayer::meParams($device);
         $stmt = $this->getDb()->prepare("
-            SELECT
-                ps.shared_uid                        AS uid,
-                pi.uid                               AS image_uid,
-                COALESCE(
-                    (SELECT label FROM puzzle_image_translations
-                      WHERE image_id = pi.id AND lang = 'fr'),
-                    ''
-                )                                    AS image_label,
-                pi.thumb_path,
-                ps.piece_count,
-                ps.completion,
-                ps.last_activity_at,
-                ps.status                            AS status,
-                (ps.creator_id = ?)                  AS is_creator,
-                aus_c.pseudonym                      AS creator_pseudo,
-                CASE
-                    WHEN ps.creator_id = ? THEN aus_p.pseudonym
-                    ELSE aus_c.pseudonym
-                END                                  AS partner_pseudo,
-                -- Sous-requêtes scalaires : une table dérivée ne peut pas référencer ps
-                GREATEST(
-                    COALESCE((SELECT MAX(last_seen_at) FROM android_devices
-                               WHERE user_id = IF(ps.creator_id = ?, ps.partner_id, ps.creator_id) AND app_id = ?), '2000-01-01'),
-                    COALESCE((SELECT MAX(last_seen_at) FROM web_devices
-                               WHERE user_id = IF(ps.creator_id = ?, ps.partner_id, ps.creator_id) AND app_id = ?), '2000-01-01')
-                ) >= DATE_SUB(NOW(), INTERVAL ? SECOND) AS partner_active
-            FROM puzzle_shared ps
-            INNER JOIN puzzle_images  pi    ON pi.id    = ps.image_id
-            LEFT  JOIN app_user_settings aus_p ON aus_p.user_id = ps.partner_id  AND aus_p.app_id = ?
-            LEFT  JOIN app_user_settings aus_c ON aus_c.user_id = ps.creator_id  AND aus_c.app_id = ?
-            WHERE ps.status = 'active'
-              AND (ps.creator_id = ? OR ps.partner_id = ?)
-            ORDER BY ps.last_activity_at DESC
+            SELECT ps.*,
+                   pi.uid AS image_uid,
+                   COALESCE((SELECT label FROM puzzle_image_translations
+                              WHERE image_id = pi.id AND lang = 'fr'), '') AS image_label
+              FROM puzzle_shared ps
+              JOIN puzzle_images pi ON pi.id = ps.image_id
+             WHERE ps.status = 'active'
+               AND (? IS NULL OR ps.id = ?)
+               AND EXISTS (SELECT 1 FROM puzzle_shared_players p WHERE p.shared_id = ps.id AND " . SharedPlayer::ME . ")
+             ORDER BY ps.last_activity_at DESC
         ");
-        $stmt->execute([
-            $userId,           // is_creator
-            $userId,           // partner_pseudo CASE
-            $userId,           // partner_active, android_devices
-            $appId,
-            $userId,           // partner_active, web_devices
-            $appId,
-            $pollActiveWindow,
-            $appId,            // aus_p JOIN
-            $appId,            // aus_c JOIN
-            $userId,           // WHERE creator_id
-            $userId,           // WHERE partner_id
-        ]);
+        $stmt->execute([$onlyId, $onlyId, ...$me]);
+        $rows    = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $players = (new SharedPlayer())->byGames(array_map(fn($r) => (int) $r['id'], $rows), $device, $appId, $pollActiveWindow);
         $apiBase = defined('API_BASE_URL') ? rtrim(\API_BASE_URL, '/') : '';
 
-        return array_map(function ($r) use ($apiBase) {
+        return array_map(function ($r) use ($players, $apiBase, $me, $appId, $pollActiveWindow) {
+            $all     = $players[(int) $r['id']] ?? [];
+            $others  = array_filter($all, fn($p) => !$p['is_you']);
+            $mine    = array_values(array_filter($all, fn($p) => $p['is_you']))[0] ?? null;
+            $creator = array_values(array_filter($all, fn($p) => $p['is_creator']))[0] ?? null;
+
             return [
-                'uid'              => $r['uid'],
+                'uid'              => $r['shared_uid'],
                 'image_uid'        => $r['image_uid'],
                 'image_label'      => $r['image_label'],
                 'thumb_url'        => "{$apiBase}/puzzle/thumb/{$r['image_uid']}",
-                'piece_count'      => (int)  $r['piece_count'],
-                'completion'       => (int)  $r['completion'],
+                'piece_count'      => (int) $r['piece_count'],
+                ...self::settings($r),
+                'completion'       => (int) $r['completion'],
                 'status'           => $r['status'],
-                'is_creator'       => (bool) $r['is_creator'],
-                'creator_pseudo'   => $r['creator_pseudo'],
-                'partner_pseudo'   => $r['partner_pseudo'],
-                'partner_active'   => (bool) $r['partner_active'],
-                'last_activity_at' => date('c', strtotime($r['last_activity_at'])),
+                'is_creator'       => (bool) ($mine['is_creator'] ?? false),
+                'creator_pseudo'   => $creator['name'] ?? '',
+                'partner_pseudo'   => implode(', ', array_filter(array_column($others, 'name'))),
+                'partner_active'   => $this->isPartnerActive($r + ['player_user_id' => $me[2]], $all, $appId, $pollActiveWindow),
+                'max_players'      => (int) $r['max_players'],
+                'players'          => SharedPlayer::publicList($all),
+                'last_activity_at' => DateHelper::toIso8601Local($r['last_activity_at']),
             ];
-        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+        }, $rows);
+    }
+
+    /** Réglages de la partie ; rows et cols sont null pour une partie par pseudonyme. */
+    public static function settings(array $shared): array
+    {
+        return [
+            'rows'             => $shared['grid_rows'] !== null ? (int) $shared['grid_rows'] : null,
+            'cols'             => $shared['grid_cols'] !== null ? (int) $shared['grid_cols'] : null,
+            'piece_type'       => $shared['piece_type'],
+            'rotation_enabled' => (bool) $shared['rotation_enabled'],
+        ];
+    }
+
+    /**
+     * Présence du ou des autres joueurs, pour le champ partner_active.
+     * Partie par pseudonyme : présent = app ouverte sur un appareil du partenaire, comme avant.
+     */
+    public function isPartnerActive(array $shared, array $players, string $appId, int $window): bool
+    {
+        if ($shared['creator_id'] === null) {
+            $others = array_filter($players, fn($p) => !$p['is_you']);
+            return in_array(true, array_column($others, 'active'), true);
+        }
+        $partnerId = (int) $shared['creator_id'] === (int) $shared['player_user_id']
+            ? (int) $shared['partner_id']
+            : (int) $shared['creator_id'];
+
+        $stmt = $this->getDb()->prepare("
+            SELECT COALESCE(MAX(d.last_seen_at), '2000-01-01') >= DATE_SUB(NOW(), INTERVAL ? SECOND)
+            FROM (
+                SELECT last_seen_at FROM android_devices WHERE user_id = ? AND app_id = ?
+                UNION ALL
+                SELECT last_seen_at FROM web_devices WHERE user_id = ? AND app_id = ?
+            ) d
+        ");
+        $stmt->execute([$window, $partnerId, $appId, $partnerId, $appId]);
+        return (bool) $stmt->fetchColumn();
     }
 
     public function updateCompletion(int $id, int $completion): void
@@ -171,21 +233,24 @@ class SharedPuzzle extends BaseModel
     // Pièces
     // -----------------------------------------------------------------------
 
-    /** Insère l'état initial de toutes les pièces (state = 'tray', x/y NULL). */
-    public function insertPieces(int $sharedId, int $pieceCount): void
+    /** Insère l'état initial de toutes les pièces (state = 'tray', x/y NULL, orientation tirée si demandé). */
+    public function insertPieces(int $sharedId, int $pieceCount, bool $randomRotation = false): void
     {
-        $stmt = $this->getDb()->prepare("
-            INSERT INTO puzzle_shared_pieces (shared_id, piece_id, state)
-            VALUES (?, ?, 'tray')
-            ON DUPLICATE KEY UPDATE state = 'tray'
-        ");
-        for ($i = 0; $i < $pieceCount; $i++) {
-            $stmt->execute([$sharedId, $i]);
+        foreach (array_chunk(range(0, $pieceCount - 1), 500) as $chunk) {
+            $values = implode(',', array_fill(0, count($chunk), "(?, ?, 'tray', ?)"));
+            $params = [];
+            foreach ($chunk as $pieceId) {
+                array_push($params, $sharedId, $pieceId, $randomRotation ? random_int(0, 3) : 0);
+            }
+            $this->getDb()->prepare(
+                "INSERT INTO puzzle_shared_pieces (shared_id, piece_id, state, rotation) VALUES {$values}
+                 ON DUPLICATE KEY UPDATE state = 'tray'"
+            )->execute($params);
         }
     }
 
-    /** Retourne les pièces non-tray d'un partagé avec leur état complet. */
-    public function getPieces(int $sharedId, string $appId): array
+    /** Pièces sorties du bac avec leur état complet ; $withTray : celles du bac aussi (orientation de départ). */
+    public function getPieces(int $sharedId, string $appId, bool $withTray = false): array
     {
         $stmt = $this->getDb()->prepare("
             SELECT
@@ -194,16 +259,20 @@ class SharedPuzzle extends BaseModel
                 psp.x,
                 psp.y,
                 psp.rotation,
-                aus_held.pseudonym AS held_by,
-                aus_by.pseudonym   AS `by`
+                COALESCE(ph.display_name, aus_held.pseudonym) AS held_by,
+                ph.seat AS held_by_seat,
+                COALESCE(pb.display_name, aus_by.pseudonym) AS `by`,
+                pb.seat AS by_seat
             FROM puzzle_shared_pieces psp
-            LEFT JOIN app_user_settings aus_held ON aus_held.user_id = psp.held_by_id AND aus_held.app_id = ?
-            LEFT JOIN app_user_settings aus_by   ON aus_by.user_id   = psp.by_id      AND aus_by.app_id = ?
+            LEFT JOIN puzzle_shared_players ph ON ph.id = psp.held_by_player_id
+            LEFT JOIN puzzle_shared_players pb ON pb.id = psp.by_player_id
+            LEFT JOIN app_user_settings aus_held ON aus_held.user_id = ph.user_id AND aus_held.app_id = ?
+            LEFT JOIN app_user_settings aus_by   ON aus_by.user_id   = pb.user_id AND aus_by.app_id = ?
             WHERE psp.shared_id = ?
-              AND psp.state != 'tray'
+              AND (? = 1 OR psp.state != 'tray')
             ORDER BY psp.piece_id
         ");
-        $stmt->execute([$appId, $appId, $sharedId]);
+        $stmt->execute([$appId, $appId, $sharedId, $withTray ? 1 : 0]);
         return array_map(fn($r) => [
             'piece_id' => (int) $r['piece_id'],
             'state'    => $r['state'],
@@ -212,153 +281,165 @@ class SharedPuzzle extends BaseModel
             'rotation' => (int) $r['rotation'],
             'held_by'  => $r['held_by'],
             'by'       => $r['by'],
+            'held_by_seat' => $r['held_by_seat'] !== null ? (int) $r['held_by_seat'] : null,
+            'by_seat'      => $r['by_seat'] !== null ? (int) $r['by_seat'] : null,
         ], $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**
-     * Prend une pièce (tray|floating → held).
-     * Retourne ['ok' => true, 'state' => 'held', 'held_by' => pseudonym]
-     *       ou ['ok' => false, 'code' => 'LOCKED'|'HELD_BY_OTHER']
+     * Prend des pièces (tray|floating → held), toutes ou aucune.
+     * $userId (compte du joueur) n'est écrit que pour permettre un retour au code 2.40.0.
+     * Retourne ['ok' => true, 'event_id' => …]
+     *       ou ['ok' => false, 'code' => 'LOCKED'|'HELD_BY_OTHER', 'piece_id' => …]
      */
-    public function pickPiece(int $sharedId, int $pieceId, int $userId, string $appId): array
+    public function pickPieces(array $shared, array $pieceIds, int $playerId, ?int $userId): array
     {
-        $db = $this->getDb();
-        $db->beginTransaction();
+        $sharedId = (int) $shared['id'];
+        return $this->inGame($sharedId, function (PDO $db) use ($shared, $sharedId, $pieceIds, $playerId, $userId) {
+            $rows = $this->piecesById($sharedId, $pieceIds);
+            foreach ($pieceIds as $id) {
+                $row = $rows[$id] ?? null;
+                if (($row['state'] ?? null) === 'locked') {
+                    return ['ok' => false, 'code' => 'LOCKED', 'piece_id' => $id];
+                }
+                if (($row['state'] ?? null) === 'held' && (int) $row['held_by_player_id'] !== $playerId) {
+                    return ['ok' => false, 'code' => 'HELD_BY_OTHER', 'piece_id' => $id];
+                }
+            }
 
-        $stmt = $db->prepare(
-            "SELECT state, held_by_id, prev_state FROM puzzle_shared_pieces WHERE shared_id = ? AND piece_id = ?"
-        );
-        $stmt->execute([$sharedId, $pieceId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $values = implode(',', array_fill(0, count($pieceIds), "(?, ?, 'held', ?, ?, 'tray', NOW())"));
+            $params = [];
+            foreach ($pieceIds as $id) {
+                array_push($params, $sharedId, $id, $userId, $playerId);
+            }
+            $db->prepare("
+                INSERT INTO puzzle_shared_pieces
+                    (shared_id, piece_id, state, held_by_id, held_by_player_id, prev_state, held_at)
+                VALUES {$values}
+                ON DUPLICATE KEY UPDATE
+                    prev_state = IF(state != 'held', state, prev_state),
+                    state      = 'held',
+                    held_by_id = VALUES(held_by_id),
+                    held_by_player_id = VALUES(held_by_player_id),
+                    held_at    = NOW()
+            ")->execute($params);
 
-        if (!$row) {
-            $row = ['state' => 'tray', 'held_by_id' => null, 'prev_state' => 'tray'];
-        }
-
-        if ($row['state'] === 'locked') {
-            $db->rollBack();
-            return ['ok' => false, 'code' => 'LOCKED'];
-        }
-
-        if ($row['state'] === 'held' && (int) $row['held_by_id'] !== $userId) {
-            $db->rollBack();
-            return ['ok' => false, 'code' => 'HELD_BY_OTHER'];
-        }
-
-        $prevState = ($row['state'] === 'held') ? $row['prev_state'] : $row['state'];
-
-        $db->prepare("
-            INSERT INTO puzzle_shared_pieces (shared_id, piece_id, state, held_by_id, prev_state, held_at)
-            VALUES (?, ?, 'held', ?, ?, NOW())
-            ON DUPLICATE KEY UPDATE
-                prev_state = IF(state != 'held', state, prev_state),
-                state      = 'held',
-                held_by_id = VALUES(held_by_id),
-                held_at    = NOW()
-        ")->execute([$sharedId, $pieceId, $userId, $prevState]);
-
-        $db->commit();
-
-        $pseudoStmt = $db->prepare(
-            "SELECT pseudonym FROM app_user_settings WHERE user_id = ? AND app_id = ?"
-        );
-        $pseudoStmt->execute([$userId, $appId]);
-        $pseudo = $pseudoStmt->fetchColumn() ?: null;
-
-        return ['ok' => true, 'state' => 'held', 'held_by' => $pseudo];
+            return ['ok' => true, 'event_id' => $this->logEvents($shared, $pieceIds, $playerId, $userId, true)];
+        });
     }
 
     /**
-     * Pose une pièce (held → tray|floating|locked).
-     * Retourne ['ok' => true, 'state' => ..., 'x' => ..., 'y' => ..., 'rotation' => ..., 'completion' => ...]
-     *       ou ['ok' => false, 'code' => 'NOT_HELD_BY_YOU']
+     * Pose des pièces tenues par le joueur (held → tray|floating|locked), toutes ou aucune.
+     * $drops : [['piece_id', 'x', 'y', 'rotation' (null = inchangée), 'to_tray', 'locked'], …]
+     * Retourne ['ok' => true, 'pieces' => [['piece_id', 'state', 'x', 'y', 'rotation'], …], 'completion' => …, 'event_id' => …]
+     *       ou ['ok' => false, 'code' => 'NOT_HELD_BY_YOU', 'piece_id' => …]
      */
-    public function dropPiece(int $sharedId, int $pieceId, int $userId, float $x, float $y, int $rotation, bool $toTray, bool $lockedHint = false): array
+    public function dropPieces(array $shared, array $drops, int $playerId, ?int $userId): array
+    {
+        $sharedId = (int) $shared['id'];
+        return $this->inGame($sharedId, function (PDO $db) use ($shared, $sharedId, $drops, $playerId, $userId) {
+            $pieceIds = array_column($drops, 'piece_id');
+            $rows     = $this->piecesById($sharedId, $pieceIds);
+            $placed   = [];
+            foreach ($drops as $drop) {
+                $row = $rows[$drop['piece_id']] ?? null;
+                if (($row['state'] ?? null) !== 'held' || (int) $row['held_by_player_id'] !== $playerId) {
+                    return ['ok' => false, 'code' => 'NOT_HELD_BY_YOU', 'piece_id' => $drop['piece_id']];
+                }
+                $placed[] = $this->place($shared, $drop, (int) $row['rotation']);
+            }
+
+            foreach (array_chunk($placed, 500) as $chunk) {
+                $values = implode(',', array_fill(0, count($chunk), '(?, ?, ?, ?, ?, ?, ?, ?)'));
+                $params = [];
+                foreach ($chunk as $p) {
+                    array_push($params, $sharedId, $p['piece_id'], $p['state'], $p['x'], $p['y'], $p['rotation'], $userId, $playerId);
+                }
+                $db->prepare("
+                    INSERT INTO puzzle_shared_pieces (shared_id, piece_id, state, x, y, rotation, by_id, by_player_id)
+                    VALUES {$values}
+                    ON DUPLICATE KEY UPDATE
+                        state = VALUES(state), x = VALUES(x), y = VALUES(y), rotation = VALUES(rotation),
+                        held_by_id = NULL, held_by_player_id = NULL, held_at = NULL, prev_state = 'tray',
+                        by_id = VALUES(by_id), by_player_id = VALUES(by_player_id)
+                ")->execute($params);
+            }
+
+            $stmt = $db->prepare("SELECT COUNT(*) FROM puzzle_shared_pieces WHERE shared_id = ? AND state = 'locked'");
+            $stmt->execute([$sharedId]);
+            $completion = (int) round(100 * (int) $stmt->fetchColumn() / max((int) $shared['piece_count'], 1));
+            $db->prepare('UPDATE puzzle_shared SET completion = ?, last_activity_at = NOW() WHERE id = ?')
+                ->execute([$completion, $sharedId]);
+
+            return [
+                'ok'         => true,
+                'pieces'     => $placed,
+                'completion' => $completion,
+                'event_id'   => $this->logEvents($shared, $pieceIds, $playerId, $userId, false),
+            ];
+        });
+    }
+
+    /** État d'une pièce posée. */
+    private function place(array $shared, array $drop, int $currentRotation): array
+    {
+        $piece = ['piece_id' => $drop['piece_id'], 'state' => 'tray', 'x' => null, 'y' => null];
+
+        // Partie par lien (grille connue) : les positions reçues sont gardées telles quelles, et seul
+        // le client verrouille. Un verrouillage automatique déplacerait une pièce hors de son bloc.
+        if ($shared['grid_rows'] !== null) {
+            $piece['rotation'] = $shared['rotation_enabled'] ? ($drop['rotation'] ?? $currentRotation) : 0;
+            return $drop['to_tray']
+                ? $piece
+                : array_merge($piece, ['state' => $drop['locked'] ? 'locked' : 'floating', 'x' => $drop['x'], 'y' => $drop['y']]);
+        }
+
+        // Partie par pseudonyme : règles du client Flutter 1.2.0
+        $piece['rotation'] = $drop['rotation'] ?? 0;
+        if ($drop['to_tray']) {
+            return $piece;
+        }
+        $nbCols  = max(1, (int) round(sqrt((int) $shared['piece_count'])));
+        $targetX = ($drop['piece_id'] % $nbCols + 0.5) / $nbCols;
+        $targetY = ((int) ($drop['piece_id'] / $nbCols) + 0.5) / $nbCols;
+        $snapTol = defined('PUZZLE_SNAP_TOLERANCE') ? (float) \PUZZLE_SNAP_TOLERANCE : 0.15;
+        $locked  = $drop['locked'] || hypot($drop['x'] - $targetX, $drop['y'] - $targetY) <= $snapTol / $nbCols;
+        return array_merge($piece, $locked
+            ? ['state' => 'locked', 'x' => $targetX, 'y' => $targetY]
+            : ['state' => 'floating', 'x' => $drop['x'], 'y' => $drop['y']]);
+    }
+
+    /**
+     * Exécute $work dans une transaction, partie verrouillée : deux joueurs ne se coupent pas un bloc,
+     * et les event_id croissent dans l'ordre des validations (sinon un polling pourrait en sauter).
+     */
+    private function inGame(int $sharedId, callable $work): mixed
     {
         $db = $this->getDb();
         $db->beginTransaction();
-
-        $stmt = $db->prepare("
-            SELECT psp.state, psp.held_by_id, sh.piece_count
-            FROM puzzle_shared_pieces psp
-            INNER JOIN puzzle_shared sh ON sh.id = psp.shared_id
-            WHERE psp.shared_id = ? AND psp.piece_id = ?
-        ");
-        $stmt->execute([$sharedId, $pieceId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$row || $row['state'] !== 'held' || (int) $row['held_by_id'] !== $userId) {
-            $db->rollBack();
-            return ['ok' => false, 'code' => 'NOT_HELD_BY_YOU'];
-        }
-
-        $pieceCount = (int) $row['piece_count'];
-
-        if ($toTray) {
-            $newState = 'tray';
-            $finalX   = null;
-            $finalY   = null;
-        } else {
-            $nbCols  = max(1, (int) round(sqrt($pieceCount)));
-            $col     = $pieceId % $nbCols;
-            $rowIdx  = (int) ($pieceId / $nbCols);
-            $targetX = ($col + 0.5) / $nbCols;
-            $targetY = ($rowIdx + 0.5) / $nbCols;
-
-            // Le client signal explicitement un snap → on lui fait confiance
-            if ($lockedHint) {
-                $newState = 'locked';
-                $finalX   = $targetX;
-                $finalY   = $targetY;
-            } else {
-                // Fallback serveur par distance (client sans hint ou ancien client)
-                $snapTol = defined('PUZZLE_SNAP_TOLERANCE') ? (float) \PUZZLE_SNAP_TOLERANCE : 0.15;
-                $pieceW  = 1.0 / $nbCols;
-                $dist    = sqrt(($x - $targetX) ** 2 + ($y - $targetY) ** 2);
-
-                if ($dist <= $snapTol * $pieceW) {
-                    $newState = 'locked';
-                    $finalX   = $targetX;
-                    $finalY   = $targetY;
-                } else {
-                    $newState = 'floating';
-                    $finalX   = $x;
-                    $finalY   = $y;
-                }
+        try {
+            $db->prepare('SELECT id FROM puzzle_shared WHERE id = ? FOR UPDATE')->execute([$sharedId]);
+            $result = $work($db);
+            $db->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
             }
+            throw $e;
         }
+    }
 
-        $db->prepare("
-            UPDATE puzzle_shared_pieces
-            SET state      = ?,
-                x          = ?,
-                y          = ?,
-                rotation   = ?,
-                held_by_id = NULL,
-                held_at    = NULL,
-                prev_state = 'tray',
-                by_id      = ?
-            WHERE shared_id = ? AND piece_id = ?
-        ")->execute([$newState, $finalX, $finalY, $rotation, $userId, $sharedId, $pieceId]);
-
-        $cStmt = $db->prepare("SELECT COUNT(*) FROM puzzle_shared_pieces WHERE shared_id = ? AND state = 'locked'");
-        $cStmt->execute([$sharedId]);
-        $lockedCount = (int) $cStmt->fetchColumn();
-        $completion  = (int) round(100 * $lockedCount / max($pieceCount, 1));
-
-        $db->prepare("UPDATE puzzle_shared SET completion = ?, last_activity_at = NOW() WHERE id = ?")
-            ->execute([$completion, $sharedId]);
-
-        $db->commit();
-
-        return [
-            'ok'         => true,
-            'state'      => $newState,
-            'x'          => $finalX,
-            'y'          => $finalY,
-            'rotation'   => $rotation,
-            'completion' => $completion,
-        ];
+    /** [piece_id => ligne] */
+    private function piecesById(int $sharedId, array $pieceIds): array
+    {
+        $in   = implode(',', array_fill(0, count($pieceIds), '?'));
+        $stmt = $this->getDb()->prepare(
+            "SELECT piece_id, state, rotation, held_by_player_id FROM puzzle_shared_pieces
+              WHERE shared_id = ? AND piece_id IN ({$in})"
+        );
+        $stmt->execute([$sharedId, ...$pieceIds]);
+        return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'piece_id');
     }
 
     // -----------------------------------------------------------------------
@@ -366,24 +447,36 @@ class SharedPuzzle extends BaseModel
     // -----------------------------------------------------------------------
 
     /**
-     * Insère un événement dans le journal.
-     * Pour state='held' : held_by_id = $userId, by_id = null.
-     * Pour state='floating'|'locked'|'tray' : held_by_id = null, by_id = $userId.
+     * Journalise l'état courant des pièces et retourne le dernier event_id. À appeler dans inGame().
+     * $held : pièces prises par le joueur ; sinon posées par lui ($playerId null : relâchées par le serveur).
+     * device_id, held_by_id et by_id (compte) ne servent qu'à un retour au code 2.40.0.
      */
-    public function insertEvent(int $sharedId, int $userId, int $pieceId, string $state, ?float $x, ?float $y, int $rotation): int
+    private function logEvents(array $shared, array $pieceIds, ?int $playerId, ?int $userId, bool $held): int
     {
-        $heldById = ($state === 'held') ? $userId : null;
-        $byId     = ($state !== 'held') ? $userId : null;
-        $stmt = $this->getDb()->prepare("
-            INSERT INTO puzzle_shared_events (shared_id, device_id, piece_id, state, x, y, rotation, held_by_id, by_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([$sharedId, $userId, $pieceId, $state, $x, $y, $rotation, $heldById, $byId]);
-        return (int) $this->getDb()->lastInsertId();
+        // Partie par pseudonyme : une prise est journalisée sans position, comme avant
+        $cols = $held && $shared['grid_rows'] === null ? 'NULL, NULL, 0' : 'x, y, rotation';
+        $in   = implode(',', array_fill(0, count($pieceIds), '?'));
+        $this->getDb()->prepare("
+            INSERT INTO puzzle_shared_events
+                (shared_id, device_id, held_by_id, by_id, held_by_player_id, by_player_id, piece_id, state, x, y, rotation)
+            SELECT shared_id, ?, ?, ?, ?, ?, piece_id, state, {$cols}
+              FROM puzzle_shared_pieces
+             WHERE shared_id = ? AND piece_id IN ({$in})
+             ORDER BY piece_id
+        ")->execute([
+            $userId,
+            $held ? $userId : null,
+            $held ? null : $userId,
+            $held ? $playerId : null,
+            $held ? null : $playerId,
+            (int) $shared['id'],
+            ...$pieceIds,
+        ]);
+        return $this->getLastEventId((int) $shared['id']);
     }
 
     /** Retourne tous les événements depuis $afterEventId (tous joueurs, pour réconciliation client). */
-    public function getPartnerEvents(int $sharedId, int $callerUserId, int $afterEventId, int $partnerActiveWindow, string $appId): array
+    public function getEvents(int $sharedId, int $afterEventId, string $appId): array
     {
         $db = $this->getDb();
 
@@ -395,18 +488,22 @@ class SharedPuzzle extends BaseModel
                 e.x,
                 e.y,
                 e.rotation,
-                aus_held.pseudonym AS held_by,
-                aus_by.pseudonym   AS `by`,
+                COALESCE(ph.display_name, aus_held.pseudonym) AS held_by,
+                ph.seat AS held_by_seat,
+                COALESCE(pb.display_name, aus_by.pseudonym) AS `by`,
+                pb.seat AS by_seat,
                 e.created_at      AS at
             FROM puzzle_shared_events e
-            LEFT JOIN app_user_settings aus_held ON aus_held.user_id = e.held_by_id AND aus_held.app_id = ?
-            LEFT JOIN app_user_settings aus_by   ON aus_by.user_id   = e.by_id      AND aus_by.app_id = ?
+            LEFT JOIN puzzle_shared_players ph ON ph.id = e.held_by_player_id
+            LEFT JOIN puzzle_shared_players pb ON pb.id = e.by_player_id
+            LEFT JOIN app_user_settings aus_held ON aus_held.user_id = ph.user_id AND aus_held.app_id = ?
+            LEFT JOIN app_user_settings aus_by   ON aus_by.user_id   = pb.user_id AND aus_by.app_id = ?
             WHERE e.shared_id = ?
               AND e.id > ?
             ORDER BY e.id ASC
         ");
         $stmt->execute([$appId, $appId, $sharedId, $afterEventId]);
-        $events = array_map(fn($r) => [
+        return array_map(fn($r) => [
             'event_id' => (int) $r['event_id'],
             'piece_id' => (int) $r['piece_id'],
             'state'    => $r['state'],
@@ -415,28 +512,10 @@ class SharedPuzzle extends BaseModel
             'rotation' => (int) $r['rotation'],
             'held_by'  => $r['held_by'],
             'by'       => $r['by'],
-            'at'       => date('c', strtotime($r['at'])),
+            'held_by_seat' => $r['held_by_seat'] !== null ? (int) $r['held_by_seat'] : null,
+            'by_seat'      => $r['by_seat'] !== null ? (int) $r['by_seat'] : null,
+            'at'       => DateHelper::toIso8601Local($r['at']),
         ], $stmt->fetchAll(PDO::FETCH_ASSOC));
-
-        $partnerIdRow = $db->prepare("
-            SELECT CASE WHEN creator_id = ? THEN partner_id ELSE creator_id END AS partner_user_id
-            FROM puzzle_shared WHERE id = ?
-        ");
-        $partnerIdRow->execute([$callerUserId, $sharedId]);
-        $partnerUserId = (int) ($partnerIdRow->fetchColumn() ?: 0);
-
-        $activeStmt = $db->prepare("
-            SELECT COALESCE(MAX(d.last_seen_at), '2000-01-01') >= DATE_SUB(NOW(), INTERVAL ? SECOND)
-            FROM (
-                SELECT last_seen_at FROM android_devices WHERE user_id = ? AND app_id = ?
-                UNION ALL
-                SELECT last_seen_at FROM web_devices WHERE user_id = ? AND app_id = ?
-            ) d
-        ");
-        $activeStmt->execute([$partnerActiveWindow, $partnerUserId, $appId, $partnerUserId, $appId]);
-        $partnerActive = (bool) $activeStmt->fetchColumn();
-
-        return [$events, $partnerActive];
     }
 
     /** Purge les événements plus anciens que $retentionHours heures. */
@@ -458,66 +537,45 @@ class SharedPuzzle extends BaseModel
         return (int) ($stmt->fetchColumn() ?: 0);
     }
 
-    /**
-     * Expire les pièces tenues depuis plus de $ttlSeconds secondes.
-     * Les remet à prev_state et insère un événement TTL pour chacune.
-     */
-    public function expireHeldPieces(int $sharedId, int $ttlSeconds): void
+    /** Relâche les pièces tenues depuis plus de $ttlSeconds secondes. */
+    public function expireHeldPieces(array $shared, int $ttlSeconds): void
     {
-        $db = $this->getDb();
-
-        $stmt = $db->prepare("
-            SELECT piece_id, prev_state
-            FROM puzzle_shared_pieces
-            WHERE shared_id = ?
-              AND state = 'held'
-              AND held_at < DATE_SUB(NOW(), INTERVAL ? SECOND)
-        ");
-        $stmt->execute([$sharedId, $ttlSeconds]);
-        $expired = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($expired as $p) {
-            $db->prepare("
-                UPDATE puzzle_shared_pieces
-                SET state = ?, held_by_id = NULL, held_at = NULL
-                WHERE shared_id = ? AND piece_id = ?
-            ")->execute([$p['prev_state'], $sharedId, (int) $p['piece_id']]);
-
-            $db->prepare("
-                INSERT INTO puzzle_shared_events (shared_id, device_id, piece_id, state, x, y, rotation, held_by_id, by_id)
-                SELECT ?, NULL, piece_id, ?, x, y, rotation, NULL, NULL
-                FROM puzzle_shared_pieces
-                WHERE shared_id = ? AND piece_id = ?
-            ")->execute([$sharedId, $p['prev_state'], $sharedId, (int) $p['piece_id']]);
-        }
+        $this->releasePieces($shared, 'held_at < DATE_SUB(NOW(), INTERVAL ? SECOND)', $ttlSeconds);
     }
 
-    /** Relâche toutes les pièces tenues par un utilisateur (utilisé lors du leave). */
-    public function releaseHeldPieces(int $sharedId, int $userId): void
+    /** Relâche toutes les pièces tenues par un joueur (utilisé lors du leave). */
+    public function releaseHeldPieces(array $shared, int $playerId): void
     {
-        $db = $this->getDb();
+        $this->releasePieces($shared, 'held_by_player_id = ?', $playerId);
+    }
 
-        $stmt = $db->prepare("
-            SELECT piece_id, prev_state
-            FROM puzzle_shared_pieces
-            WHERE shared_id = ? AND state = 'held' AND held_by_id = ?
-        ");
-        $stmt->execute([$sharedId, $userId]);
-        $held = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($held as $p) {
+    /** Remet à prev_state les pièces tenues qui répondent à $condition, avec un événement pour chacune. */
+    private function releasePieces(array $shared, string $condition, int $param): void
+    {
+        $sharedId = (int) $shared['id'];
+        $find = function () use ($sharedId, $condition, $param): array {
+            $stmt = $this->getDb()->prepare(
+                "SELECT piece_id FROM puzzle_shared_pieces WHERE shared_id = ? AND state = 'held' AND {$condition}"
+            );
+            $stmt->execute([$sharedId, $param]);
+            return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        };
+        // Appelé à chaque polling : pas de verrou s'il n'y a rien à relâcher
+        if (!$find()) {
+            return;
+        }
+        $this->inGame($sharedId, function (PDO $db) use ($shared, $sharedId, $find) {
+            $pieceIds = $find();
+            if (!$pieceIds) {
+                return;
+            }
+            $in = implode(',', array_fill(0, count($pieceIds), '?'));
             $db->prepare("
                 UPDATE puzzle_shared_pieces
-                SET state = ?, held_by_id = NULL, held_at = NULL
-                WHERE shared_id = ? AND piece_id = ?
-            ")->execute([$p['prev_state'], $sharedId, (int) $p['piece_id']]);
-
-            $db->prepare("
-                INSERT INTO puzzle_shared_events (shared_id, device_id, piece_id, state, x, y, rotation, held_by_id, by_id)
-                SELECT ?, ?, piece_id, ?, x, y, rotation, NULL, NULL
-                FROM puzzle_shared_pieces
-                WHERE shared_id = ? AND piece_id = ?
-            ")->execute([$sharedId, $userId, $p['prev_state'], $sharedId, (int) $p['piece_id']]);
-        }
+                   SET state = prev_state, held_by_id = NULL, held_by_player_id = NULL, held_at = NULL
+                 WHERE shared_id = ? AND piece_id IN ({$in})
+            ")->execute([$sharedId, ...$pieceIds]);
+            $this->logEvents($shared, $pieceIds, null, null, false);
+        });
     }
 }

@@ -41,6 +41,22 @@ if (!defined('PUZZLE_EVENT_RETENTION_HOURS')) {
 }
 
 // ============================================================================
+// PARTIES PAR LIEN, SANS COMPTE (#896)
+// ============================================================================
+
+foreach ([
+    'PUZZLE_SHARED_MAX_PLAYERS'          => 6,    // joueurs par partie
+    'PUZZLE_SHARED_MAX_GAMES_PER_DEVICE' => 10,   // parties actives par appareil
+    'PUZZLE_SHARED_MAX_PIECES'           => 1000, // pièces par partie partagée
+    'PUZZLE_SHARED_INVITE_HOURS'         => 48,   // validité du lien
+    'PUZZLE_JOIN_MAX_FAILS_PER_IP_HOUR'  => 20,   // codes erronés par IP et par heure (0 = sans limite)
+] as $puzzleKey => $puzzleDefault) {
+    if (!defined($puzzleKey)) {
+        define($puzzleKey, (int) ($_ENV[$puzzleKey] ?? $puzzleDefault));
+    }
+}
+
+// ============================================================================
 // SAUVEGARDE EN LIGNE — ouverte à tout appareil, même anonyme (#893)
 // ============================================================================
 

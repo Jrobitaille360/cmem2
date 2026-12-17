@@ -47,7 +47,7 @@ class PuzzleTheme extends BaseModel
         return array_map(fn($r) => [
             'slug'        => $r['slug'],
             'label'       => $r['label'] ?? '',
-            'thumb_url'   => "{$apiBase}/puzzle/thumb/theme/{$r['slug']}",
+            'thumb_url'   => self::thumbUrl("{$apiBase}/puzzle/thumb/theme", $r['slug'], $r['thumb_path']),
             'image_count' => (int) $r['image_count'],
         ], $rows);
     }
@@ -71,11 +71,18 @@ class PuzzleTheme extends BaseModel
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
+    /** URL de la miniature. Elle change avec le fichier : les clients la gardent en cache 24 h. */
+    public static function thumbUrl(string $base, string $slug, ?string $thumbPath): string
+    {
+        $version = $thumbPath === null || $thumbPath === "themes/{$slug}.jpg" ? '' : '?v=' . substr(md5($thumbPath), 0, 8);
+        return "{$base}/{$slug}{$version}";
+    }
+
     /** Chemin physique du thumbnail de thème. */
-    public function getThumbPath(string $slug): ?string
+    public function getThumbPath(string $slug, bool $includeInactive = false): ?string
     {
         $stmt = $this->getDb()->prepare(
-            "SELECT thumb_path FROM puzzle_themes WHERE slug = ? AND status = 'active'"
+            "SELECT thumb_path FROM puzzle_themes WHERE slug = ?" . ($includeInactive ? '' : " AND status = 'active'")
         );
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

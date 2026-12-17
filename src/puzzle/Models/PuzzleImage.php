@@ -22,7 +22,7 @@ class PuzzleImage extends BaseModel
     /**
      * Retourne les 30 premières images actives du carrousel avec leurs labels traduits.
      *
-     * @param string $lang  fr|en|es
+     * @param string $lang  voir Lang::ALL
      */
     public function getCarousel(string $lang): array
     {
@@ -147,10 +147,10 @@ class PuzzleImage extends BaseModel
     }
 
     /** Chemin physique complet vers le thumbnail. */
-    public function getThumbPath(string $uid): ?string
+    public function getThumbPath(string $uid, bool $includeInactive = false): ?string
     {
         $stmt = $this->getDb()->prepare(
-            "SELECT thumb_path FROM puzzle_images WHERE uid = ? AND status = 'active'"
+            "SELECT thumb_path FROM puzzle_images WHERE uid = ?" . ($includeInactive ? '' : " AND status = 'active'")
         );
         $stmt->execute([$uid]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -158,10 +158,10 @@ class PuzzleImage extends BaseModel
     }
 
     /** Chemin physique complet vers l'image complète. */
-    public function getFullPath(string $uid): ?string
+    public function getFullPath(string $uid, bool $includeInactive = false): ?string
     {
         $stmt = $this->getDb()->prepare(
-            "SELECT full_path FROM puzzle_images WHERE uid = ? AND status = 'active'"
+            "SELECT full_path FROM puzzle_images WHERE uid = ?" . ($includeInactive ? '' : " AND status = 'active'")
         );
         $stmt->execute([$uid]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -184,7 +184,7 @@ class PuzzleImage extends BaseModel
             'thumb_url'  => "{$apiBase}/v2/puzzle/thumb/{$uid}",
             'full_url'   => "{$apiBase}/v2/puzzle/image/{$uid}",
             'themes'     => $themes,
-            'created_at' => date('c', strtotime($row['created_at'])),
+            'created_at' => \AuthGroups\Utils\DateHelper::toIso8601Local($row['created_at']),
         ];
     }
 

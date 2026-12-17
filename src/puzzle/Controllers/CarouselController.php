@@ -6,6 +6,7 @@ use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Utils\Response;
 use WebDevice\Models\AndroidDevice;
 use Puzzle\Models\PuzzleImage;
+use Puzzle\Services\Lang;
 use WebDevice\Models\WebDevice;
 
 /**
@@ -21,7 +22,7 @@ class CarouselController
     {
         LoggingMiddleware::logEntry();
 
-        $lang   = $this->resolveLang();
+        $lang   = Lang::fromRequest();
         $images = (new PuzzleImage())->getCarousel($lang);
 
         LoggingMiddleware::logExit(200);
@@ -65,7 +66,7 @@ class CarouselController
             return;
         }
 
-        $lang  = $this->resolveLang();
+        $lang  = Lang::fromRequest();
         $image = (new PuzzleImage())->findReplacement($knownUids, $lang);
 
         if ($image === null) {
@@ -107,7 +108,7 @@ class CarouselController
             return;
         }
 
-        $lang            = $this->resolveLang();
+        $lang            = Lang::fromRequest();
         $imageModel      = new PuzzleImage();
         $replacements    = [];
         $unavailableCount = 0;
@@ -133,16 +134,5 @@ class CarouselController
             'replacements'      => $replacements,
             'unavailable_count' => $unavailableCount,
         ]);
-    }
-
-    // -----------------------------------------------------------------------
-    // Helper
-    // -----------------------------------------------------------------------
-
-    private function resolveLang(): string
-    {
-        $header = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? 'fr';
-        $lang   = strtolower(substr(trim($header), 0, 2));
-        return in_array($lang, ['fr', 'en', 'es'], true) ? $lang : 'fr';
     }
 }
