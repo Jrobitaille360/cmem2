@@ -73,7 +73,6 @@ php private/tests/test_jesaisquand.php
 php private/tests/test_jesaisquand_regles.php
 php private/tests/test_kestyon_tags.php
 php private/tests/test_kestyon_upload.php
-php private/tests/test_link_device_e2e.php
 php private/tests/test_links.php
 php private/tests/test_links_ged.php
 php private/tests/test_maintenance.php
@@ -100,7 +99,7 @@ php private/tests/test_reminders_cron.php
 php private/tests/test_reminders_text.php
 php private/tests/test_reminders_deprecations_removed.php
 php private/tests/test_puzzle_admin.php
-php private/tests/test_puzzle_backup.php
+php private/tests/test_puzzle_free_access.php
 php private/tests/test_puzzle_share.php
 php private/tests/test_quiz.php
 php private/tests/test_quiz2.php
@@ -133,7 +132,7 @@ Tests execute real HTTP requests via cURL against a running server. Each test fi
 ### Database initialization
 
 ```bash
-mysql -u root -p < docs/v-2-39-0/build_DB-v-2.39.0.sql
+mysql -u root -p < docs/v-2-40-0/build_DB-v-2.40.0.sql
 ```
 
 ## Architecture

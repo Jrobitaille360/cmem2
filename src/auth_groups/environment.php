@@ -284,6 +284,9 @@ define('SIGNUP_CHALLENGE_PER_IP_HOUR', (int)($_ENV['SIGNUP_CHALLENGE_PER_IP_HOUR
 define('SIGNUP_CHALLENGE_GLOBAL_HOUR', (int)($_ENV['SIGNUP_CHALLENGE_GLOBAL_HOUR'] ?? 30));
 define('SIGNUP_PENDING_PURGE_DAYS', (int)($_ENV['SIGNUP_PENDING_PURGE_DAYS'] ?? 7));
 
+// Nouveaux appareils anonymes (POST /v2/devices/*/register sans JWT) par IP, sur 1 h glissante (0 = désactivé)
+define('DEVICE_REGISTER_MAX_PER_IP_HOUR', (int)($_ENV['DEVICE_REGISTER_MAX_PER_IP_HOUR'] ?? 30));
+
 // Proxies de confiance (liste séparée par des virgules) : seuls eux peuvent fournir
 // X-Forwarded-For. Vide = API servie en direct, l'en-tête est ignoré.
 define('TRUSTED_PROXIES', array_values(array_filter(array_map('trim', explode(',', (string)($_ENV['TRUSTED_PROXIES'] ?? ''))))));

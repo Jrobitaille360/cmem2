@@ -1,6 +1,6 @@
 ﻿# cmem2 API
 
-![Version](https://img.shields.io/badge/version-2.39.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.40.0-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-purple.svg)
 ![Status](https://img.shields.io/badge/status-production%20ready-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-orange.svg)
@@ -71,7 +71,7 @@ composer install
 Créer la base de données :
 
 ```bash
-mysql -u root -p < docs/v-2-39-0/build_DB-v-2.39.0.sql
+mysql -u root -p < docs/v-2-40-0/build_DB-v-2.40.0.sql
 ```
 
 Configurer l'environnement :
@@ -114,7 +114,6 @@ Ces variables changent selon la cible de déploiement (marquées `↓ à ajuster
 | `LOG_LEVEL` | `debug` | `debug` | `info` |
 | `LOG_DIR` | `logs/` | `logs/` | `logs/` |
 | `BACKUP_DIR` | chemin local | `/home/xxx/backups/` | `/home/xxx/backups/` |
-| `PUZZLE_DEBUG_PREMIUM` | `false` | `false` | `false` |
 
 `LOG_DIR` accepte un chemin relatif à la racine du projet (`logs/`) ou un chemin absolu
 (`/home/xxx/logs/`, `C:\logs`). `BACKUP_DIR` attend un chemin absolu.
@@ -466,7 +465,7 @@ Voir [docs/docs-api/booking/GUIDE.md](docs/docs-api/booking/GUIDE.md) pour la r�
 | Carte ouverte | [docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json](docs/docs-api/carte_ouverte/API_CARTE_OUVERTE_ENDPOINTS.json) | [docs/docs-api/carte_ouverte/GUIDE.md](docs/docs-api/carte_ouverte/GUIDE.md) |
 | App words | [docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json](docs/docs-api/app_words/API_APP_WORDS_ENDPOINTS.json) | [docs/docs-api/app_words/GUIDE.md](docs/docs-api/app_words/GUIDE.md) |
 
-Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-39-0/build_DB-v-2.39.0.sql](docs/v-2-39-0/build_DB-v-2.39.0.sql)
+Migrations : [docs/docs-api/core/](docs/docs-api/core/) · Schéma courant : [docs/v-2-40-0/build_DB-v-2.40.0.sql](docs/v-2-40-0/build_DB-v-2.40.0.sql)
 
 ## Tests
 
@@ -538,6 +537,7 @@ Chaque module a son propre fichier `private/tests/test_<module>.php` (voir la li
 - [x] Tâches cmemweb source unique de Pomodoro — compteurs `estimated_pomodoros` / `completed_pomodoros`, chiffrement e2e des tâches de projet, casse snake_case sur `/projets/*` avec camelCase déprécié (directives pomodoro #774, #775, #776) (v2.37.0)
 - [x] Sessions Pomo liées à une tâche cmemweb — champ `cmemTaskKey` (`project:<id>` / `todo:<id>`) (directive pomodoro #778) (v2.38.0)
 - [x] Temps prévu / réel des tâches en minutes — `estimated_minutes` / `actual_minutes`, compteurs pomodoros dépréciés (directive pomodoro #810) (v2.39.0)
+- [x] Puzzle gratuit pour tous — thèmes, remplacement complet et sauvegarde sans compte, `backup/claim` protégé, limites de débit, purge à 180 jours (directive puzzle #893) (v2.40.0)
 - [x] Listes de mots validés par application — Wondloop « Mot du jour » (directive XMGame #600) (v2.30.0)
 - [ ] Rate limiting Redis
 
@@ -547,4 +547,4 @@ MIT — voir [LICENSE](LICENSE). Dépendances tierces : [THIRD_PARTY_LICENSES.md
 
 ---
 
-**Version** : 2.39.0 · **Mis à jour** : 2026-12-14 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)
+**Version** : 2.40.0 · **Mis à jour** : 2026-12-17 · **Auteur** : [Jrobitaille360](https://github.com/Jrobitaille360)

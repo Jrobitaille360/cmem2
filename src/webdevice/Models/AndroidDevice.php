@@ -47,6 +47,15 @@ class AndroidDevice extends BaseModel
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function findByAppAndUuid(string $appId, string $deviceUuid): ?array
+    {
+        $stmt = $this->getDb()->prepare(
+            "SELECT * FROM {$this->table} WHERE app_id = ? AND device_uuid = ?"
+        );
+        $stmt->execute([$appId, $deviceUuid]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
     public function findByValidToken(string $token): ?array
     {
         $stmt = $this->getDb()->prepare(

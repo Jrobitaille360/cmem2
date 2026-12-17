@@ -6,6 +6,7 @@ use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Models\AppUserSettings;
 use AuthGroups\Utils\Response;
 use WebDevice\Models\AndroidDevice;
+use WebDevice\Services\DeviceRegistrationLimiter;
 
 class DeviceController
 {
@@ -29,10 +30,19 @@ class DeviceController
             return;
         }
 
+        $deviceModel = new AndroidDevice();
+
+        if (!$deviceModel->findByAppAndUuid($appId, $uuid) && !$userId && !DeviceRegistrationLimiter::allow()) {
+            LoggingMiddleware::logExit(429);
+            header('Retry-After: 3600');
+            Response::error('Trop d\'appareils enregistrés depuis cette adresse, réessayez plus tard.', ['code' => 'RATE_LIMITED'], 429);
+            return;
+        }
+
         $deviceToken    = bin2hex(random_bytes(32));
         $tokenExpiresAt = date('Y-m-d H:i:s', strtotime('+365 days'));
 
-        $device    = (new AndroidDevice())->upsertDevice($userId, $appId, $uuid, $deviceToken, $tokenExpiresAt);
+        $device    = $deviceModel->upsertDevice($userId, $appId, $uuid, $deviceToken, $tokenExpiresAt);
         $pseudonym = $userId ? (new AppUserSettings())->get($userId, $appId) : null;
 
         LoggingMiddleware::logExit(200);

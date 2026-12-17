@@ -81,25 +81,13 @@ class SharedPuzzle extends BaseModel
                     WHEN ps.creator_id = ? THEN aus_p.pseudonym
                     ELSE aus_c.pseudonym
                 END                                  AS partner_pseudo,
-                CASE
-                    WHEN ps.creator_id = ?
-                        THEN (
-                            SELECT COALESCE(MAX(d.last_seen_at), '2000-01-01') >= DATE_SUB(NOW(), INTERVAL ? SECOND)
-                            FROM (
-                                SELECT last_seen_at FROM android_devices WHERE user_id = ps.partner_id AND app_id = ?
-                                UNION ALL
-                                SELECT last_seen_at FROM web_devices WHERE user_id = ps.partner_id AND app_id = ?
-                            ) d
-                        )
-                    ELSE (
-                        SELECT COALESCE(MAX(d.last_seen_at), '2000-01-01') >= DATE_SUB(NOW(), INTERVAL ? SECOND)
-                        FROM (
-                            SELECT last_seen_at FROM android_devices WHERE user_id = ps.creator_id AND app_id = ?
-                            UNION ALL
-                            SELECT last_seen_at FROM web_devices WHERE user_id = ps.creator_id AND app_id = ?
-                        ) d
-                    )
-                END                                  AS partner_active
+                -- Sous-requêtes scalaires : une table dérivée ne peut pas référencer ps
+                GREATEST(
+                    COALESCE((SELECT MAX(last_seen_at) FROM android_devices
+                               WHERE user_id = IF(ps.creator_id = ?, ps.partner_id, ps.creator_id) AND app_id = ?), '2000-01-01'),
+                    COALESCE((SELECT MAX(last_seen_at) FROM web_devices
+                               WHERE user_id = IF(ps.creator_id = ?, ps.partner_id, ps.creator_id) AND app_id = ?), '2000-01-01')
+                ) >= DATE_SUB(NOW(), INTERVAL ? SECOND) AS partner_active
             FROM puzzle_shared ps
             INNER JOIN puzzle_images  pi    ON pi.id    = ps.image_id
             LEFT  JOIN app_user_settings aus_p ON aus_p.user_id = ps.partner_id  AND aus_p.app_id = ?
@@ -111,13 +99,11 @@ class SharedPuzzle extends BaseModel
         $stmt->execute([
             $userId,           // is_creator
             $userId,           // partner_pseudo CASE
-            $userId,           // partner_active CASE
-            $pollActiveWindow, // interval creator branch
-            $appId,            // android_devices creator branch
-            $appId,            // web_devices creator branch
-            $pollActiveWindow, // interval partner branch
-            $appId,            // android_devices partner branch
-            $appId,            // web_devices partner branch
+            $userId,           // partner_active, android_devices
+            $appId,
+            $userId,           // partner_active, web_devices
+            $appId,
+            $pollActiveWindow,
             $appId,            // aus_p JOIN
             $appId,            // aus_c JOIN
             $userId,           // WHERE creator_id

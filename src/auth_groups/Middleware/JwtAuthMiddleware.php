@@ -105,7 +105,8 @@ class JwtAuthMiddleware
      * Routes ouvertes à un compte pending / suspended : GET /auth/me,
      * POST /auth/logout, DELETE /users/me (préfixe /v2 toléré).
      * Compte pending seulement : GET /files/{id} et GET /files/{id}/info d'un fichier
-     * public ou grand-public (téléchargement public via OTP, directive jdb #420).
+     * public ou grand-public (téléchargement public via OTP, directive jdb #420), et
+     * lien d'appareil + pseudonyme de l'app puzzle, gratuite pour tous (#893).
      */
     private static function isOpenToUnapproved(string $accessStatus = 'pending'): bool
     {
@@ -126,6 +127,17 @@ class JwtAuthMiddleware
         if ($accessStatus === 'pending' && $method === 'GET'
             && preg_match('#^files/(\d+)(/info)?$#', $path, $m)) {
             return self::isPublicFile((int) $m[1]);
+        }
+
+        if ($accessStatus === 'pending') {
+            if ($method === 'POST' && $path === 'puzzle/auth/link-device') {
+                return true;
+            }
+            $isDeviceRoute = ($method === 'POST' && preg_match('#^devices/(android|web|windows)/register$#', $path))
+                || preg_match('#^devices/(android|web|windows)/pseudonym(/check/[^/]+)?$#', $path);
+            // Même source que les contrôleurs : GET lit la query, les autres méthodes corps puis query
+            $appId = $method === 'GET' ? ($_GET['app_id'] ?? null) : (Response::getRequestParams()['app_id'] ?? null);
+            return $isDeviceRoute && $appId === 'puzzle';
         }
 
         return false;

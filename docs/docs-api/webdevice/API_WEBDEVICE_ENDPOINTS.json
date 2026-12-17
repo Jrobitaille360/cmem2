@@ -17,7 +17,9 @@
       "Les routes /v2/devices/windows/* sont strictement identiques aux routes /v2/devices/web/* — les deux plateformes partagent la table web_devices.",
       "Les routes /v2/devices/android/* utilisent la table android_devices ; le pseudonyme est commun aux trois plateformes (app_user_settings).",
       "Le device_token obtenu sert d'Authorization Bearer pour les routes /v2/puzzle/*.",
-      "Plus d'abonnement (Stripe / Google Play retirés) : l'accès découle de l'approbation du compte — GET /v2/access/status (JWT)."
+      "Plus d'abonnement (Stripe / Google Play retirés) : l'accès découle de l'approbation du compte — GET /v2/access/status (JWT).",
+      "register anonyme (sans JWT) : 30 nouveaux appareils par heure et par IP (DEVICE_REGISTER_MAX_PER_IP_HOUR), au-delà 429 RATE_LIMITED + Retry-After. Jamais appliqué à un device_uuid déjà connu ni à un appel avec JWT (#893).",
+      "Compte en attente d'approbation (pending) : register et pseudonym[/check] lui sont ouverts pour app_id=puzzle seulement (#893) ; autre app_id → 403 ACCOUNT_PENDING."
     ]
   },
   "endpoints": {
@@ -37,7 +39,8 @@
           },
           "responses": {
             "200": "{ success: true, data: { device_token: string (64 hex), expires_at: datetime, pseudonym: string|null } }",
-            "422": "app_id manquant | device_uuid manquant ou format UUID v4 invalide"
+            "422": "app_id manquant | device_uuid manquant ou format UUID v4 invalide",
+            "429": "{ errors: { code: 'RATE_LIMITED' } } — trop de nouveaux appareils anonymes depuis cette IP (30/h)"
           },
           "client_notes": "Appeler au premier démarrage et à chaque réinstallation. Stocker device_token localement (expire 365 jours). Passer device_uuid comme obfuscatedExternalAccountId (BillingFlowParams) avant tout achat Play Store."
         },
@@ -125,7 +128,8 @@
           },
           "responses": {
             "200": "{ success: true, message: 'Device enregistré', data: { device_token: string (64 hex), expires_at: datetime, pseudonym: string|null } }",
-            "422": "app_id manquant | device_uuid manquant ou format UUID v4 invalide"
+            "422": "app_id manquant | device_uuid manquant ou format UUID v4 invalide",
+            "429": "{ errors: { code: 'RATE_LIMITED' } } — trop de nouveaux appareils anonymes depuis cette IP (30/h)"
           },
           "client_notes": "Appeler au premier démarrage et si 401 sur un endpoint protégé par device_token (renouvellement avec le même device_uuid). Stocker device_token localement."
         },
@@ -202,7 +206,7 @@
     }
   },
   "access_model": {
-    "description": "Plus d'abonnement : un appareil lié à un compte approuvé (users.access_status = approved) a accès aux fonctions premium, sur toutes les plateformes.",
+    "description": "Plus d'abonnement : un appareil lié à un compte approuvé (users.access_status = approved) a accès aux fonctions premium, sur toutes les plateformes. Exception : puzzle est gratuit pour tous, sans compte (#893).",
     "check": "GET /v2/access/status?app_id={app_id} — JWT"
   }
 }

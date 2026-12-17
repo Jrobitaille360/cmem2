@@ -47,6 +47,9 @@ class MaintenanceService implements MaintenanceTaskInterface
         // 4. Appareils inactifs depuis plus d'un an (quel que soit le token)
         $this->deleteInactiveDevices($db, $result);
 
+        // 5. Sauvegardes d'appareils sans compte inactifs (l'appareil est conservé)
+        $this->purgeAnonymousBackups($db, $result);
+
         return $result;
     }
 
@@ -116,6 +119,40 @@ class MaintenanceService implements MaintenanceTaskInterface
         } catch (\Throwable $e) {
             $result['errors'][] = 'deleteArchivedShared: ' . $e->getMessage();
             LogService::error('Maintenance[puzzle] deleteArchivedShared', ['exception' => $e->getMessage()]);
+        }
+    }
+
+    private function purgeAnonymousBackups(\PDO $db, array &$result): void
+    {
+        // puzzle_config.php n'est chargé que par le plugin, pas par le cron
+        $days = defined('PUZZLE_ANON_BACKUP_PURGE_DAYS')
+            ? (int) \PUZZLE_ANON_BACKUP_PURGE_DAYS
+            : (int) ($_ENV['PUZZLE_ANON_BACKUP_PURGE_DAYS'] ?? 180);
+        if ($days <= 0) {
+            return;
+        }
+
+        foreach (['android_devices', 'web_devices'] as $table) {
+            try {
+                $where = "WHERE user_id IS NULL
+                            AND backup_json IS NOT NULL
+                            AND last_seen_at < NOW() - INTERVAL {$days} DAY";
+                $key   = "{$table}.backup_json (anonymes >{$days}d)";
+
+                if ($this->dryRun) {
+                    $count = (int) $db->query("SELECT COUNT(*) FROM `{$table}` {$where}")->fetchColumn();
+                    LogService::info("Maintenance[puzzle] dry-run: sauvegardes anonymes {$table}", ['count' => $count]);
+                    $result['rows_updated'][$key] = $count;
+                    continue;
+                }
+
+                $stmt = $db->prepare("UPDATE `{$table}` SET backup_json = NULL, backup_saved_at = NULL {$where}");
+                $stmt->execute();
+                $result['rows_updated'][$key] = $stmt->rowCount();
+            } catch (\Throwable $e) {
+                $result['errors'][] = "purgeAnonymousBackups[{$table}]: " . $e->getMessage();
+                LogService::error("Maintenance[puzzle] purgeAnonymousBackups[{$table}]", ['exception' => $e->getMessage()]);
+            }
         }
     }
 
