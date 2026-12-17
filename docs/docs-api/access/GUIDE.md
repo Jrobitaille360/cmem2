@@ -147,9 +147,12 @@ mais toute route JWT répond `403`, sauf :
 | `POST /auth/logout` | `pending`, `suspended` |
 | `DELETE /users/me` | `pending`, `suspended` |
 | `GET /files/{id}`, `GET /files/{id}/info` (fichier `public` ou `grand-public`) | `pending` seulement |
+| `POST /v2/puzzle/auth/link-device` | `pending` seulement |
+| `/v2/devices/{android\|web\|windows}/register`, `/pseudonym`, `/pseudonym/check/{x}` avec `app_id=puzzle` | `pending` seulement |
 
 L'exception fichiers permet le téléchargement public par OTP (jdb, directive #420) ;
-un fichier `private` ou inexistant reste refusé (`ACCOUNT_PENDING`).
+un fichier `private` ou inexistant reste refusé (`ACCOUNT_PENDING`). Les exceptions puzzle
+permettent de jouer à deux sans attendre l'approbation (directive puzzle #893).
 
 Réponse de refus :
 

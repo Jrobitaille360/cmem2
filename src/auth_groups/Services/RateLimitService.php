@@ -59,6 +59,31 @@ class RateLimitService
     }
 
     /**
+     * Comme check(), mais toutes IP confondues : la limite suit la clé (ex. un appareil),
+     * pas l'adresse. Une limite <= 0 désactive le contrôle.
+     */
+    public static function checkKey(string $key, string $endpoint, int $max, int $windowMinutes): bool
+    {
+        if (!ENABLE_RATE_LIMITING || $max <= 0) {
+            return true;
+        }
+
+        $stmt = Database::getInstance()->getConnection()->prepare(
+            'SELECT COUNT(*) FROM login_attempts
+              WHERE email      = :email
+                AND endpoint   = :endpoint
+                AND created_at > DATE_SUB(NOW(), INTERVAL :window MINUTE)'
+        );
+        $stmt->execute([
+            'email'    => strtolower(trim($key)),
+            'endpoint' => $endpoint,
+            'window'   => $windowMinutes,
+        ]);
+
+        return (int) $stmt->fetchColumn() < $max;
+    }
+
+    /**
      * Enregistre une tentative (échec pour login, tout appel pour send-code).
      *
      * @param string $email

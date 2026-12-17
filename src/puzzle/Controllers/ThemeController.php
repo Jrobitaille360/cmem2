@@ -13,7 +13,7 @@ use Puzzle\Models\PuzzleImage;
 class ThemeController
 {
     // -----------------------------------------------------------------------
-    // GET /puzzle/themes  (device_token + premium)
+    // GET /puzzle/themes  (device_token)
     // -----------------------------------------------------------------------
 
     public function getThemes(array $device): void
@@ -27,7 +27,7 @@ class ThemeController
     }
 
     // -----------------------------------------------------------------------
-    // GET /puzzle/themes/{slug}/images  (device_token + premium)
+    // GET /puzzle/themes/{slug}/images  (device_token)
     // -----------------------------------------------------------------------
 
     public function getThemeImages(string $slug, array $device): void

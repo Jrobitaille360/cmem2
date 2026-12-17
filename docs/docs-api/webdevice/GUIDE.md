@@ -36,6 +36,9 @@ Le `device_token` obtenu sert d'`Authorization: Bearer` pour les routes `/v2/puz
 | `POST /v2/devices/{plateforme}/register` | JWT **optionnel** — anonyme si absent, lié au compte si présent |
 | Routes `/pseudonym` | JWT **requis** |
 
+Un compte en attente d'approbation (`pending`) accède à ces routes pour `app_id=puzzle`
+seulement ; pour une autre app, `403 ACCOUNT_PENDING`.
+
 JWT obtenu via `POST /auth/login` (voir [../core/GUIDE.md](../core/GUIDE.md)).
 
 ---
@@ -68,10 +71,12 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { device_token: "…64 hex", expires_at: "…", pseudonym: "…"\|null } }` |
 | 422 | `app_id` manquant \| `device_uuid` manquant ou format UUID v4 invalide |
+| 429 | Plus de 30 nouveaux appareils anonymes en une heure depuis cette IP — code `RATE_LIMITED`, en-tête `Retry-After` |
 
 > Appeler au premier démarrage et si `401` sur un endpoint protégé par `device_token`
 > (renouvellement avec le même `device_uuid`). Stocker le `device_token` localement.
 > Sur Android, réutiliser le **même** `device_uuid` après une réinstallation.
+> La limite `429` ne vise ni un `device_uuid` déjà connu, ni un appel avec JWT.
 
 ---
 
@@ -118,7 +123,8 @@ déjà à l'utilisateur courant.
 ## Modèle d'accès premium
 
 Plus d'abonnement (Stripe et Google Play retirés) : un appareil lié à un compte **approuvé**
-a accès aux fonctions premium, sur toutes les plateformes.
+a accès aux fonctions premium, sur toutes les plateformes. Exception : puzzle est gratuit
+pour tous, sans compte.
 
 | Besoin | Endpoint |
 | --- | --- |

@@ -25,7 +25,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // POST /puzzle/shared  (device_token + premium + authentifié)
+    // POST /puzzle/shared  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function createShared(array $device): void
@@ -56,20 +56,10 @@ class SharedController
         }
 
         $partnerUserId = (new AppUserSettings())->findUserByPseudonym($appId, $partnerPseudo);
-        if (!$partnerUserId) {
+        if (!$partnerUserId || !AccessService::isUsableAccount((int) $partnerUserId)) {
             LoggingMiddleware::logExit(404);
-            Response::error('Partenaire introuvable ou non abonné', ['code' => 'PARTNER_NOT_FOUND'], 404);
+            Response::error('Partenaire introuvable', ['code' => 'PARTNER_NOT_FOUND'], 404);
             return;
-        }
-
-        $debugPremium = defined('PUZZLE_DEBUG_PREMIUM') && \PUZZLE_DEBUG_PREMIUM;
-        if (!$debugPremium) {
-            $partnerMatrix = AccessService::getMatrix($partnerUserId, $appId)['matrix'];
-            if (!($partnerMatrix['android'] || $partnerMatrix['web'] || $partnerMatrix['windows'])) {
-                LoggingMiddleware::logExit(404);
-                Response::error('Partenaire introuvable ou non abonné', ['code' => 'PARTNER_NOT_FOUND'], 404);
-                return;
-            }
         }
 
         $sharedModel = new SharedPuzzle();
@@ -109,7 +99,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // GET /puzzle/shared  (device_token + premium + authentifié)
+    // GET /puzzle/shared  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function listShared(array $device): void
@@ -131,7 +121,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // GET /puzzle/shared/{shared_uid}/state  (device_token + premium + authentifié)
+    // GET /puzzle/shared/{shared_uid}/state  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function getState(string $sharedUid, array $device): void
@@ -162,7 +152,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // POST /puzzle/shared/{shared_uid}/pick  (device_token + premium + authentifié)
+    // POST /puzzle/shared/{shared_uid}/pick  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function pick(string $sharedUid, array $device): void
@@ -214,7 +204,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // POST /puzzle/shared/{shared_uid}/drop  (device_token + premium + authentifié)
+    // POST /puzzle/shared/{shared_uid}/drop  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function drop(string $sharedUid, array $device): void
@@ -329,7 +319,7 @@ class SharedController
     }
 
     // -----------------------------------------------------------------------
-    // POST /puzzle/shared/{shared_uid}/leave  (device_token + premium + authentifié)
+    // POST /puzzle/shared/{shared_uid}/leave  (device_token lié à un compte non suspendu)
     // -----------------------------------------------------------------------
 
     public function leave(string $sharedUid, array $device): void
@@ -388,7 +378,13 @@ class SharedController
             Response::error('Authentification requise pour les parties partagées', ['code' => 'AUTH_REQUIRED'], 401);
             return null;
         }
-        return (int) $device['user_id'];
+        $userId = (int) $device['user_id'];
+        if (!AccessService::isUsableAccount($userId)) {
+            LoggingMiddleware::logExit(403);
+            Response::error('Compte suspendu', ['code' => 'ACCOUNT_SUSPENDED'], 403);
+            return null;
+        }
+        return $userId;
     }
 
     /** Résout le partagé ou envoie une réponse d'erreur et retourne null. */

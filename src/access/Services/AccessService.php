@@ -14,6 +14,18 @@ use AuthGroups\Models\User;
  */
 class AccessService
 {
+    /**
+     * Compte existant, non supprimé et non suspendu. Un compte pending est utilisable
+     * là où l'approbation n'est pas exigée (ex. parties partagées puzzle, #893).
+     */
+    public static function isUsableAccount(int $userId): bool
+    {
+        $user = (new User())->findById($userId);
+        return $user
+            && empty($user['deleted_at'])
+            && ($user['access_status'] ?? 'approved') !== 'suspended';
+    }
+
     public static function getMatrix(int $userId, string $appId): array
     {
         $user    = (new User())->findById($userId);

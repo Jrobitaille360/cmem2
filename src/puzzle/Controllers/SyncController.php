@@ -3,7 +3,9 @@
 namespace Puzzle\Controllers;
 
 use AuthGroups\Middleware\LoggingMiddleware;
+use Access\Services\AccessService;
 use AuthGroups\Models\AppUserSettings;
+use AuthGroups\Services\RateLimitService;
 use AuthGroups\Utils\Response;
 use WebDevice\Models\AndroidDevice;
 use WebDevice\Models\WebDevice;
@@ -16,7 +18,7 @@ class SyncController
     private const MAX_BACKUP_BYTES = 524288; // 512 Ko
 
     // -----------------------------------------------------------------------
-    // POST /v2/puzzle/backup  (device_token + premium)
+    // POST /v2/puzzle/backup  (device_token, limite de débit par appareil)
     // -----------------------------------------------------------------------
 
     public function saveBackup(array $device): void
@@ -37,6 +39,15 @@ class SyncController
             return;
         }
 
+        $rateKey = ($device['_device_type'] ?? 'web') . ':' . (int) $device['id'];
+        if (!RateLimitService::checkKey($rateKey, 'puzzle_backup', \PUZZLE_BACKUP_MAX_PER_DEVICE_HOUR, 60)) {
+            LoggingMiddleware::logExit(429);
+            header('Retry-After: 3600');
+            Response::error('Trop de sauvegardes, réessayez plus tard.', ['code' => 'RATE_LIMITED'], 429);
+            return;
+        }
+        RateLimitService::record($rateKey, 'puzzle_backup');
+
         $this->getDeviceModel($device)->saveBackup((int) $device['id'], $backupJson);
 
         LoggingMiddleware::logExit(200);
@@ -46,7 +57,10 @@ class SyncController
     }
 
     // -----------------------------------------------------------------------
-    // POST /v2/puzzle/backup/claim  (device_token + premium)
+    // POST /v2/puzzle/backup/claim  (device_token lié au compte propriétaire)
+    //
+    // Un pseudonyme est visible des partenaires de jeu : il n'autorise rien à lui seul.
+    // Même réponse que le pseudonyme soit inconnu ou à un autre compte (pas d'énumération).
     // -----------------------------------------------------------------------
 
     public function claimBackup(array $device): void
@@ -62,11 +76,22 @@ class SyncController
             return;
         }
 
-        $ownerId = (new AppUserSettings())->findUserByPseudonym($appId, $pseudonym);
+        $userId  = (int) ($device['user_id'] ?? 0);
+        $ownerId = $userId ? (new AppUserSettings())->findUserByPseudonym($appId, $pseudonym) : null;
 
-        if ($ownerId === null) {
-            LoggingMiddleware::logExit(404);
-            Response::error('Pseudonyme introuvable', ['code' => 'PSEUDONYM_NOT_FOUND'], 404);
+        if ($ownerId === null || (int) $ownerId !== $userId) {
+            LoggingMiddleware::logExit(403);
+            Response::error(
+                'Cet appareil doit être lié au compte propriétaire du pseudonyme',
+                ['code' => 'BACKUP_CLAIM_FORBIDDEN'],
+                403
+            );
+            return;
+        }
+
+        if (!AccessService::isUsableAccount($userId)) {
+            LoggingMiddleware::logExit(403);
+            Response::error('Compte suspendu', ['code' => 'ACCOUNT_SUSPENDED'], 403);
             return;
         }
 
@@ -94,7 +119,7 @@ class SyncController
     }
 
     // -----------------------------------------------------------------------
-    // GET /v2/puzzle/backup  (device_token + premium)
+    // GET /v2/puzzle/backup  (device_token)
     // -----------------------------------------------------------------------
 
     public function getBackup(array $device): void

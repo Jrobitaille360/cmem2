@@ -11,6 +11,35 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ---
 
+## [2.40.0] — 2026-12-17
+
+### Ajouté
+
+- Puzzle gratuit pour tous (directive puzzle #893) : `GET /v2/puzzle/themes`, `GET /v2/puzzle/themes/{slug}/images`, `POST /v2/puzzle/carousel/replace-all` et `GET|POST /v2/puzzle/backup` répondent à tout `device_token` valide, sans compte. `403 SUBSCRIPTION_REQUIRED` n'est plus jamais renvoyé.
+- Limites de débit, réponse `429` avec `errors.code = RATE_LIMITED` et en-tête `Retry-After` : `POST /v2/puzzle/backup`, 30 par heure et par appareil, toutes IP confondues (`PUZZLE_BACKUP_MAX_PER_DEVICE_HOUR`) ; `POST /v2/devices/{android|web|windows}/register` sans JWT, 30 nouveaux appareils par heure et par IP, toutes apps (`DEVICE_REGISTER_MAX_PER_IP_HOUR`). Un `device_uuid` déjà connu et un appel avec JWT ne sont jamais limités.
+- Maintenance : la sauvegarde puzzle d'un appareil sans compte est effacée après 180 jours d'inactivité (`PUZZLE_ANON_BACKUP_PURGE_DAYS`, 0 = jamais). L'appareil est conservé.
+- Compte en attente d'approbation : `POST /v2/puzzle/auth/link-device`, ainsi que `register` et `pseudonym` de `/v2/devices/*` pour `app_id=puzzle`, lui sont ouverts ; il peut créer une partie partagée et y être invité. Ses autres accès restent fermés.
+
+### Modifié
+
+- **BREAKING** `POST /v2/puzzle/backup/claim` exige un appareil lié au compte propriétaire du pseudonyme : sinon `403 BACKUP_CLAIM_FORBIDDEN`, même réponse si le pseudonyme n'existe pas. `404 PSEUDONYM_NOT_FOUND` n'est plus renvoyé.
+- `/v2/puzzle/shared/*` : appareil non lié → `401 AUTH_REQUIRED` (au lieu de `403 SUBSCRIPTION_REQUIRED`) ; compte suspendu → `403 ACCOUNT_SUSPENDED`, et `404 PARTNER_NOT_FOUND` s'il est invité.
+
+### Corrigé
+
+- `GET /v2/puzzle/shared` répondait toujours `500` (colonne `ps.creator_id` inconnue dans une table dérivée).
+- Doc puzzle : contrat des parties partagées aligné sur le code (`partner_pseudo`, `games`, `state`, rotation en quarts de tour, `204` à la suppression).
+
+### Retiré
+
+- Variable `PUZZLE_DEBUG_PREMIUM` (contournement de l'abonnement en développement), devenue sans objet.
+
+### Sécurité
+
+- `backup/claim` renvoyait la sauvegarde du propriétaire d'un pseudonyme sans vérifier le compte de l'appareil appelant.
+
+---
+
 ## [2.39.0] — 2026-12-14
 
 ### Ajouté

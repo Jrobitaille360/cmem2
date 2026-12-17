@@ -7,6 +7,7 @@ use AuthGroups\Models\AppUserSettings;
 use AuthGroups\Utils\Response;
 use Access\Services\EntitlementService;
 use WebDevice\Models\WebDevice;
+use WebDevice\Services\DeviceRegistrationLimiter;
 
 class WebDeviceController
 {
@@ -44,6 +45,13 @@ class WebDeviceController
                 Response::error('Quota d\'appareils atteint', $quotaError, 403);
                 return;
             }
+        }
+
+        if (!$existingDevice && !$userId && !DeviceRegistrationLimiter::allow()) {
+            LoggingMiddleware::logExit(429);
+            header('Retry-After: 3600');
+            Response::error('Trop d\'appareils enregistrés depuis cette adresse, réessayez plus tard.', ['code' => 'RATE_LIMITED'], 429);
+            return;
         }
 
         $deviceToken    = bin2hex(random_bytes(32));

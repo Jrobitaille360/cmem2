@@ -2,7 +2,6 @@
 
 namespace Puzzle\Routing;
 
-use Access\Services\AccessService;
 use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Routing\BaseRouteHandler;
 use AuthGroups\Utils\Response;
@@ -25,12 +24,13 @@ use WebDevice\Models\WebDevice;
  *  - POST /v2/puzzle/auth/link-device               → JWT cmem2 (Bearer)
  *  - GET  /v2/puzzle/carousel                       → device_token (android_devices ou web_devices)
  *  - POST /v2/puzzle/carousel/replace-one           → device_token
- *  - POST /v2/puzzle/carousel/replace-all           → device_token + premium
- *  - GET  /v2/puzzle/themes[/{slug}/images]         → device_token + premium
+ *  - POST /v2/puzzle/carousel/replace-all           → device_token
+ *  - GET  /v2/puzzle/themes[/{slug}/images]         → device_token
  *  - GET  /v2/puzzle/thumb/{uid}                    → device_token
  *  - GET  /v2/puzzle/image/{uid}                    → device_token
- *  - GET|POST /v2/puzzle/backup                     → device_token + premium
- *  - /v2/puzzle/shared[/...]                        → device_token + premium
+ *  - GET|POST /v2/puzzle/backup                     → device_token (POST limité par appareil)
+ *  - POST /v2/puzzle/backup/claim                   → device_token lié au compte propriétaire du pseudonyme
+ *  - /v2/puzzle/shared[/...]                        → device_token lié à un compte non suspendu
  *
  * requiresAuth = false : le middleware de base est ignoré ; chaque branche
  * gère elle-même son niveau d'authentification.
@@ -94,7 +94,6 @@ class PuzzleRouteHandler extends BaseRouteHandler
             } elseif ($s2 === 'replace-one' && $method === 'POST') {
                 (new CarouselController())->replaceOne($device);
             } elseif ($s2 === 'replace-all' && $method === 'POST') {
-                if (!$this->requirePremium($device)) return;
                 (new CarouselController())->replaceAll($device);
             } else {
                 Response::error('Endpoint non trouvé', null, 404);
@@ -108,7 +107,6 @@ class PuzzleRouteHandler extends BaseRouteHandler
         if ($s1 === 'themes') {
             $device = $this->requireDeviceToken();
             if ($device === null) return;
-            if (!$this->requirePremium($device)) return;
 
             if ($s2 === '' && $method === 'GET') {
                 (new ThemeController())->getThemes($device);
@@ -158,7 +156,6 @@ class PuzzleRouteHandler extends BaseRouteHandler
         if ($s1 === 'backup') {
             $device = $this->requireDeviceToken();
             if ($device === null) return;
-            if (!$this->requirePremium($device)) return;
 
             if ($s2 === 'claim' && $method === 'POST') {
                 (new SyncController())->claimBackup($device);
@@ -179,7 +176,6 @@ class PuzzleRouteHandler extends BaseRouteHandler
         if ($s1 === 'shared') {
             $device = $this->requireDeviceToken();
             if ($device === null) return;
-            if (!$this->requirePremium($device)) return;
 
             if ($s2 === '') {
                 match ($method) {
@@ -317,42 +313,7 @@ class PuzzleRouteHandler extends BaseRouteHandler
             return null;
         }
 
-        $device['is_premium']         = 0;
-        $device['premium_expires_at'] = null;
-
-        if (!empty($device['user_id'])) {
-            $result = AccessService::getMatrix((int) $device['user_id'], $device['app_id'] ?? 'puzzle');
-            $matrix = $result['matrix'];
-
-            if ($matrix['android'] || $matrix['web'] || $matrix['windows']) {
-                $device['is_premium'] = 1;
-                foreach ($result['sources'] as $src) {
-                    if (!empty($src['expires_at'])) {
-                        $device['premium_expires_at'] = $src['expires_at'];
-                        break;
-                    }
-                }
-            }
-        }
-
         return $device;
-    }
-
-    // -----------------------------------------------------------------------
-    // Premium guard — trust is_premium set by requireDeviceToken()
-    // -----------------------------------------------------------------------
-
-    private function requirePremium(array $device): bool
-    {
-        if (defined('PUZZLE_DEBUG_PREMIUM') && \PUZZLE_DEBUG_PREMIUM) {
-            return true;
-        }
-
-        if (!$device['is_premium']) {
-            Response::error('Abonnement requis', ['code' => 'SUBSCRIPTION_REQUIRED'], 403);
-            return false;
-        }
-        return true;
     }
 
     // -----------------------------------------------------------------------

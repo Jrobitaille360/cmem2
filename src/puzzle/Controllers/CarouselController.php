@@ -90,7 +90,7 @@ class CarouselController
     }
 
     // -----------------------------------------------------------------------
-    // POST /puzzle/carousel/replace-all  (device_token + premium)
+    // POST /puzzle/carousel/replace-all  (device_token)
     // -----------------------------------------------------------------------
 
     public function replaceAll(array $device): void
@@ -117,14 +117,15 @@ class CarouselController
         foreach ($replaceUids as $replaceUid) {
             $image = $imageModel->findReplacement($usedUids, $lang);
             if ($image === null) {
-                $unavailableCount++;
-            } else {
-                $replacements[] = [
-                    'replaces_uid' => $replaceUid,
-                    'image'        => $image,
-                ];
-                $usedUids[] = $image['uid'];
+                // Catalogue épuisé : les demandes suivantes échoueraient aussi (une requête SQL chacune)
+                $unavailableCount = count($replaceUids) - count($replacements);
+                break;
             }
+            $replacements[] = [
+                'replaces_uid' => $replaceUid,
+                'image'        => $image,
+            ];
+            $usedUids[] = $image['uid'];
         }
 
         LoggingMiddleware::logExit(200);

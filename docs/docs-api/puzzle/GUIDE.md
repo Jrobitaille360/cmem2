@@ -10,7 +10,7 @@ Version 2.0.0 · Base URL : `/v2/puzzle`
 - [Vue d'ensemble](#vue-densemble)
 - [Authentification](#authentification)
 - [Démarrage rapide](#démarrage-rapide)
-- [Accès premium](#accès-premium)
+- [Accès gratuit et limites](#accès-gratuit-et-limites)
 - [Pseudonyme](#pseudonyme)
 - [Liaison à un compte cmem2](#liaison-à-un-compte-cmem2)
 - [Carrousel d'images](#carrousel-dimages)
@@ -27,7 +27,8 @@ Version 2.0.0 · Base URL : `/v2/puzzle`
 ## Vue d'ensemble
 
 Le plugin Puzzle fournit une API REST pour une application mobile de puzzle (Flutter).
-**Aucun compte utilisateur n'est requis** : l'authentification repose sur un token d'appareil opaque,
+**Toutes les fonctions sont gratuites et aucun compte n'est requis**, sauf pour les parties
+partagées et la récupération d'une sauvegarde par pseudonyme : l'authentification repose sur un token d'appareil opaque,
 généré une fois à l'installation.
 
 Depuis v2.7.0, l'enregistrement d'appareil et le pseudonyme sont gérés par les modules
@@ -37,16 +38,15 @@ transverses :
 | --- | --- | --- |
 | Enregistrer l'appareil | WebDevice | `POST /v2/devices/android/register` |
 | Pseudonyme | WebDevice | `GET/POST/DELETE /v2/devices/android/pseudonym` |
-| Statut d'accès premium | Access | `GET /v2/access/status` |
 
 Voir [../webdevice/GUIDE.md](../webdevice/GUIDE.md) pour le détail de ces endpoints.
 
 Fonctionnalités du plugin :
 
-- Carrousel de 30 images (gratuit)
-- Banque d'images par thèmes (premium)
-- Sauvegarde de la progression en ligne + récupération par pseudonyme (premium)
-- Casse-têtes partagés en temps réel entre deux abonnés (premium)
+- Carrousel de 30 images
+- Banque d'images par thèmes
+- Sauvegarde de la progression en ligne + récupération sur un autre appareil du même compte
+- Casse-têtes partagés en temps réel entre deux comptes
 
 ---
 
@@ -72,11 +72,11 @@ Authorization: Bearer {device_token}
 | Mode | Condition | Endpoints accessibles |
 | --- | --- | --- |
 | Public | Aucun | `POST /v2/devices/android/register` uniquement |
-| Gratuit | `device_token` valide | Carrousel, livraison images, pseudonyme |
-| Premium | `device_token` lié à un compte approuvé | Tout, y compris thèmes, backup, partagé |
+| Appareil | `device_token` valide, sans compte | Carrousel, thèmes, livraison images, sauvegarde |
+| Compte | `device_token` lié à un compte non suspendu | Tout, y compris parties partagées et `backup/claim` |
 
-Le statut premium découle de l'approbation du compte lié à l'appareil (plus d'abonnement
-depuis le retrait de Stripe / Play Store). Erreur `403 SUBSCRIPTION_REQUIRED` sinon.
+Un compte **en attente d'approbation** (`pending`) suffit : lien d'appareil, pseudonyme puzzle
+et parties partagées lui sont ouverts.
 
 ---
 
@@ -136,21 +136,22 @@ Réponse :
 
 ---
 
-## Accès premium
+## Accès gratuit et limites
 
-Il n'y a plus d'abonnement (Stripe et Google Play retirés). Un appareil est premium quand il
-est lié à un compte cmem2 **approuvé** — voir [Liaison à un compte cmem2](#liaison-à-un-compte-cmem2).
-Les routes `/v2/subscriptions/*` répondent `404`.
+Il n'y a plus de version complète : `403 SUBSCRIPTION_REQUIRED` n'est plus jamais renvoyé.
+`GET /v2/access/status` reste servi, inchangé, pour les clients existants ; un nouveau client
+n'en a pas besoin.
 
-### Connaître le statut d'accès
+| Limite | Valeur par défaut | Réponse |
+| --- | --- | --- |
+| Taille d'une sauvegarde | 512 Ko | `413` |
+| Sauvegardes par appareil (toutes IP) | 30 par heure | `429 RATE_LIMITED` |
+| Nouveaux appareils anonymes par IP | 30 par heure | `429 RATE_LIMITED` |
+| Sauvegarde d'un appareil sans compte, inactif | effacée après 180 jours | `404` à la lecture |
 
-```txt
-GET /v2/access/status?app_id=puzzle&platform=android
-Authorization: Bearer {device_token}
-```
-
-À appeler à chaque `AppLifecycleState.resumed`. Si `is_premium = false`, repasser l'app
-en mode gratuit sans afficher d'erreur.
+Les réponses `429 RATE_LIMITED` portent un en-tête `Retry-After` (secondes). La création
+d'appareil n'est jamais limitée pour un `device_uuid` déjà connu ni pour un compte connecté.
+Regrouper les sauvegardes côté client (ex. à la pause de l'app) plutôt qu'à chaque pièce.
 
 ---
 
@@ -174,8 +175,8 @@ Erreur `409 PSEUDONYM_TAKEN` si déjà utilisé. Détails : [../webdevice/GUIDE.
 
 ## Liaison à un compte cmem2
 
-Un appareil peut être lié à un compte cmem2 pour hériter de son accès premium
-(compte approuvé).
+Un appareil doit être lié à un compte cmem2 pour les parties partagées et pour récupérer
+une sauvegarde par pseudonyme. Un compte en attente d'approbation convient.
 
 ```txt
 POST /puzzle/auth/link-device
@@ -195,6 +196,7 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { device_id: 12 } }` — appareil lié au compte |
 | 401 | JWT absent ou invalide |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Token d'appareil inconnu ou expiré — code `DEVICE_NOT_FOUND` |
 | 422 | `device_token` manquant |
 
@@ -240,7 +242,7 @@ Réponses :
 | 422 | `known_uids` ou `completed` absent ou invalide |
 | 429 | Un remplacement a déjà eu lieu aujourd'hui — code `ALREADY_REPLACED_TODAY` |
 
-### Remplacer toutes les images complétées (premium)
+### Remplacer toutes les images complétées
 
 ```txt
 POST /v2/puzzle/carousel/replace-all
@@ -259,14 +261,13 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { replacements: [ { replaces_uid, image: {...} } ], unavailable_count: 0 } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis — code `SUBSCRIPTION_REQUIRED` |
 | 422 | `known_uids` ou `replace_uids` absent ou invalide |
 
 ---
 
 ## Thèmes
 
-> Réservé aux abonnés premium.
+> Ouvert à tout appareil enregistré, sans compte.
 
 ### Lister les thèmes
 
@@ -310,7 +311,6 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { theme: { slug, label }, images: [...], total: 12 } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis — code `SUBSCRIPTION_REQUIRED` |
 | 404 | Thème inexistant ou inactif — code `THEME_NOT_FOUND` |
 
 ---
@@ -333,7 +333,8 @@ Toutes les URLs `thumb_url` et `full_url` retournées par l'API exigent le heade
 
 ## Sauvegarde en ligne
 
-> Réservé aux abonnés premium. Taille maximale : 512 Ko.
+> Ouverte à tout appareil enregistré, sans compte. Taille maximale : 512 Ko, 30 sauvegardes
+> par heure et par appareil. Sans compte, la sauvegarde est effacée après 180 jours d'inactivité.
 
 Le blob de sauvegarde est **opaque** : le serveur le stocke tel quel et le restitue à l'identique.
 Il contient typiquement la progression, les exploits, les paramètres locaux de l'app.
@@ -356,9 +357,9 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { saved_at: "2026-04-07T..." } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis — code `SUBSCRIPTION_REQUIRED` |
 | 413 | Sauvegarde trop volumineuse (max 512 Ko) |
 | 422 | Champ `backup` absent |
+| 429 | Plus de 30 sauvegardes en une heure — code `RATE_LIMITED`, en-tête `Retry-After` |
 
 ### Restaurer
 
@@ -373,14 +374,14 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { backup: {...}, saved_at: "2026-04-07T..." } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis — code `SUBSCRIPTION_REQUIRED` |
 | 404 | Aucune sauvegarde disponible |
 
 ### Récupérer la sauvegarde d'un autre appareil (claim)
 
-Copie la sauvegarde du propriétaire d'un pseudonyme sur l'appareil courant
-(migration d'appareil, passage Android ↔ web). Le serveur cherche l'appareil
-le plus récent (Android puis web) du propriétaire du pseudonyme.
+Copie sur l'appareil courant la sauvegarde d'un autre appareil du **même compte**
+(migration d'appareil, passage Android ↔ web). L'appareil appelant doit être lié au compte
+propriétaire du pseudonyme : un pseudonyme est visible des partenaires de jeu et n'autorise
+rien à lui seul. Le serveur cherche la sauvegarde la plus récente (appareils Android, puis web).
 
 ```txt
 POST /v2/puzzle/backup/claim
@@ -398,15 +399,17 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { pseudonym: "JoueurDuDimanche", backup: {...} } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis — code `SUBSCRIPTION_REQUIRED` |
-| 404 | Codes `PSEUDONYM_NOT_FOUND` ou `BACKUP_NOT_FOUND` |
+| 403 | Appareil non lié au compte propriétaire — code `BACKUP_CLAIM_FORBIDDEN` (même réponse si le pseudonyme n'existe pas) |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
+| 404 | Le compte n'a aucune sauvegarde — code `BACKUP_NOT_FOUND` |
 | 422 | Champ `pseudonym` absent — code `PSEUDONYM_REQUIRED` |
 
 ---
 
 ## Casse-têtes partagés
 
-> Réservé aux abonnés premium. Requiert un pseudonyme défini. Synchronisation par polling (2–3 s).
+> Réservé à un appareil lié à un compte (en attente ou approuvé), avec un pseudonyme défini.
+> Appareil non lié : `401 AUTH_REQUIRED`. Synchronisation par polling (2–3 s).
 > L'état des pièces est **autoritaire côté serveur** : chaque déplacement suit la séquence
 > `pick` (prise, verrou exclusif) → `drop` (pose).
 
@@ -420,23 +423,22 @@ Content-Type: application/json
 {
   "image_uid": "img-uid-abc",
   "piece_count": 100,
-  "partner_pseudonym": "AutreJoueur"
+  "partner_pseudo": "AutreJoueur"
 }
 ```
 
-Le champ `initial_pieces` est optionnel — s'il est fourni, il sert d'état de départ
-(le serveur n'en génère pas de nouveau, `seed = null`). S'il est absent, le serveur
-génère un seed aléatoire.
+Toutes les pièces commencent dans le bac (`tray`).
 
 Réponses :
 
 | Code | Signification |
 | --- | --- |
-| 201 | `{ data: { shared_uid, image_uid, image_label, piece_count, seed, creator_pseudonym, partner_pseudonym, created_at } }` |
+| 201 | `{ data: { uid, image_uid, piece_count, creator_pseudo, partner_pseudo, completion, is_creator, partner_active, status } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Image inactive ou introuvable |
-| 404 | Partenaire introuvable ou non abonné — code `PARTNER_NOT_FOUND` |
+| 404 | Partenaire introuvable ou suspendu — code `PARTNER_NOT_FOUND` |
+| 409 | Partie active déjà en cours avec ce partenaire — code `ALREADY_IN_GAME` |
 | 422 | Champ requis manquant ou `piece_count` \< 2 |
 
 ### Lister ses casse-têtes partagés actifs
@@ -452,15 +454,19 @@ Réponse :
 {
   "success": true,
   "data": {
-    "shared_puzzles": [
+    "games": [
       {
-        "shared_uid": "sh-uid-xyz",
+        "uid": "sh-uid-xyz",
         "image_uid": "img-uid-abc",
         "image_label": "Coucher de soleil",
         "thumb_url": "/v2/puzzle/thumb/img-uid-abc",
         "piece_count": 100,
         "completion": 42,
-        "partner_pseudonym": "AutreJoueur",
+        "status": "active",
+        "is_creator": true,
+        "creator_pseudo": "JoueurDuDimanche",
+        "partner_pseudo": "AutreJoueur",
+        "partner_active": false,
         "last_activity_at": "2026-04-07T14:00:00Z"
       }
     ]
@@ -490,7 +496,7 @@ Réponse :
     "completion": 42,
     "last_event_id": 318,
     "pieces": [
-      { "piece_id": 0, "x": 0.12, "y": 0.45, "rotation": 90, "locked": false }
+      { "piece_id": 0, "state": "floating", "x": 0.12, "y": 0.45, "rotation": 1, "held_by": null, "by": "AutreJoueur" }
     ]
   }
 }
@@ -518,7 +524,7 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { piece_id: 0, state: "held", held_by: "JoueurDuDimanche", event_id: 319 } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou archivé — code `SHARED_NOT_FOUND` |
 | 409 | Pièce déjà tenue par le partenaire |
 | 422 | `piece_id` manquant |
@@ -550,7 +556,7 @@ Champs du body :
 | --- | --- | --- |
 | `piece_id` | integer, requis | Index de la pièce (0 à piece_count−1) |
 | `x`, `y` | float, requis sauf si `to_tray=true` | Position sur le plateau |
-| `rotation` | integer, optionnel (défaut 0) | 0 \| 90 \| 180 \| 270 |
+| `rotation` | integer, optionnel (défaut 0) | 0 à 3, quarts de tour |
 | `to_tray` | boolean, optionnel (défaut false) | `true` pour renvoyer la pièce dans le bac |
 | `locked` | boolean, optionnel (défaut false) | `true` si pièce correctement placée |
 
@@ -560,7 +566,7 @@ Réponses :
 | --- | --- |
 | 200 | `{ data: { piece_id: 0, state: "...", x, y, rotation, event_id: 320, completion: 43 } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou archivé — code `SHARED_NOT_FOUND` |
 | 409 | Pièce non tenue par l'appelant — refaire `/pick` |
 | 422 | `piece_id` requis ; `x` et `y` requis sauf si `to_tray=true` |
@@ -575,7 +581,7 @@ GET /v2/puzzle/shared/{shared_uid}/events?after={last_event_id}
 Authorization: Bearer {device_token}
 ```
 
-N'inclut pas les événements de l'appelant. `partner_active = true` si le partenaire
+Retourne les événements des **deux** joueurs ; `by` donne l'auteur. `partner_active = true` si le partenaire
 a été vu il y a moins de 10 s.
 
 Réponses :
@@ -585,7 +591,7 @@ Réponses :
 | 200 | `{ data: { events: [...], last_event_id: 320, completion: 44, partner_active: true } }` |
 | 200 | `{ data: { events: [], last_event_id: 318, completion: 42, partner_active: false } }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou archivé |
 
 Flux de polling recommandé :
@@ -611,7 +617,7 @@ Réponses :
 | --- | --- |
 | 200 | `{ message: "Vous avez quitté le casse-tête partagé" }` |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis |
+| 403 | Compte suspendu — code `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou déjà archivé |
 
 ### Supprimer définitivement un casse-tête partagé
@@ -627,9 +633,9 @@ Réponses :
 
 | Code | Signification |
 | --- | --- |
-| 200 | `{ message: "Casse-tête partagé supprimé" }` |
+| 204 | Supprimé, sans corps |
 | 401 | Token d'appareil absent ou expiré |
-| 403 | Abonnement requis ou non-créateur — codes `SUBSCRIPTION_REQUIRED` / `NOT_CREATOR` |
+| 403 | Non-créateur ou compte suspendu — codes `NOT_CREATOR` / `ACCOUNT_SUSPENDED` |
 | 404 | Casse-tête introuvable ou archivé |
 
 ---
@@ -639,15 +645,18 @@ Réponses :
 | Code | HTTP | Description |
 | --- | --- | --- |
 | `DEVICE_NOT_FOUND` | 401 / 404 | Token d'appareil inconnu ou expiré |
-| `SUBSCRIPTION_REQUIRED` | 403 | Endpoint réservé aux abonnés actifs |
+| `AUTH_REQUIRED` | 401 | Parties partagées : appareil non lié à un compte |
+| `ACCOUNT_SUSPENDED` | 403 | Compte lié suspendu |
+| `RATE_LIMITED` | 429 | Trop de sauvegardes ou de nouveaux appareils, voir [Accès gratuit et limites](#accès-gratuit-et-limites) |
 | `PSEUDONYM_TAKEN` | 409 | Pseudonyme déjà utilisé par un autre appareil |
-| `PSEUDONYM_NOT_FOUND` | 404 | Pseudonyme introuvable (backup/claim) |
+| `BACKUP_CLAIM_FORBIDDEN` | 403 | Appareil non lié au compte propriétaire du pseudonyme (backup/claim) |
 | `PSEUDONYM_REQUIRED` | 422 | Champ `pseudonym` absent (backup/claim) |
 | `BACKUP_NOT_FOUND` | 404 | Aucune sauvegarde pour ce pseudonyme (backup/claim) |
 | `NO_REPLACEMENT_AVAILABLE` | 404 | Aucune image de remplacement disponible |
 | `ALREADY_REPLACED_TODAY` | 429 | Un remplacement a déjà eu lieu aujourd'hui |
 | `THEME_NOT_FOUND` | 404 | Slug de thème inexistant ou inactif |
-| `PARTNER_NOT_FOUND` | 404 | Pseudonyme partenaire introuvable ou non abonné |
+| `PARTNER_NOT_FOUND` | 404 | Pseudonyme partenaire introuvable ou compte suspendu |
+| `ALREADY_IN_GAME` | 409 | Partie active déjà en cours avec ce partenaire |
 | `SHARED_NOT_FOUND` | 404 | Casse-tête partagé introuvable ou archivé |
 | `NOT_CREATOR` | 403 | Action réservée au créateur du partagé |
 | `LOCKED` | 423 | Pièce déjà placée définitivement (pick) |
@@ -697,9 +706,7 @@ Laisser le cache HTTP de Flutter gérer la mise en cache.
    Si absent : générer un UUID v4, le stocker
 2. POST /v2/devices/android/register { device_uuid }
    → Stocker device_token et expires_at
-3. GET /v2/access/status?app_id=puzzle&platform=android
-   → Activer ou désactiver les fonctionnalités premium selon is_premium
-4. GET /v2/puzzle/carousel → afficher les images
+3. GET /v2/puzzle/carousel → afficher les images
 ```
 
 ---

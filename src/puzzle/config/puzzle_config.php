@@ -41,11 +41,17 @@ if (!defined('PUZZLE_EVENT_RETENTION_HOURS')) {
 }
 
 // ============================================================================
-// DEBUG — Bypass abonnement (dev uniquement)
+// SAUVEGARDE EN LIGNE — ouverte à tout appareil, même anonyme (#893)
 // ============================================================================
 
-if (!defined('PUZZLE_DEBUG_PREMIUM')) {
-    define('PUZZLE_DEBUG_PREMIUM', filter_var($_ENV['PUZZLE_DEBUG_PREMIUM'] ?? 'false', FILTER_VALIDATE_BOOLEAN));
+/** POST /puzzle/backup par appareil, sur 1 h glissante (0 = désactivé) */
+if (!defined('PUZZLE_BACKUP_MAX_PER_DEVICE_HOUR')) {
+    define('PUZZLE_BACKUP_MAX_PER_DEVICE_HOUR', (int) ($_ENV['PUZZLE_BACKUP_MAX_PER_DEVICE_HOUR'] ?? 30));
+}
+
+/** Jours d'inactivité avant purge de la sauvegarde d'un appareil sans compte (0 = jamais) */
+if (!defined('PUZZLE_ANON_BACKUP_PURGE_DAYS')) {
+    define('PUZZLE_ANON_BACKUP_PURGE_DAYS', (int) ($_ENV['PUZZLE_ANON_BACKUP_PURGE_DAYS'] ?? 180));
 }
 
 // ============================================================================
