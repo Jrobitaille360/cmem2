@@ -263,7 +263,7 @@
         {
           "method": "GET",
           "path": "/v2/puzzle/shared",
-          "description": "Retourne les casse-têtes partagés actifs de l'appareil ou de son compte. partner_pseudo contient les noms de tous les autres joueurs, séparés par une virgule.",
+          "description": "Retourne les casse-têtes partagés actifs de l'appareil ou de son compte. image_label suit Accept-Language (fr|en|es|de|pt, repli fr). completion arrondi vers le bas : 100 seulement quand toutes les pièces sont verrouillées. partner_pseudo contient les noms de tous les autres joueurs, séparés par une virgule.",
           "responses": {
             "200": "{ success: true, message: 'Casse-tête partagés chargés', data: { games: [ { uid, image_uid, image_label, thumb_url, piece_count, settings, completion, status, is_creator: bool, creator_pseudo, partner_pseudo, partner_active: bool, max_players, players: [player_object], last_activity_at } ] } }",
             "401": "device_token absent ou expiré",
@@ -273,7 +273,7 @@
         {
           "method": "POST",
           "path": "/v2/puzzle/shared/join",
-          "description": "Rejoint une partie par lien avec son code. Un appareil qui y joue déjà garde sa place et son nom.",
+          "description": "Rejoint une partie par lien avec son code. image_label suit Accept-Language. Un appareil qui y joue déjà garde sa place et son nom.",
           "body": {
             "code":         "string (required) — invite_code transmis par le créateur",
             "display_name": "string (required) — 1 à 30 lettres, chiffres, espaces ou _ . - ' ; unique dans la partie (casse ignorée)"

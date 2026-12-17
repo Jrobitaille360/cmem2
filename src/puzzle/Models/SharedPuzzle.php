@@ -5,6 +5,7 @@ namespace Puzzle\Models;
 use AuthGroups\Models\BaseModel;
 use AuthGroups\Utils\DateHelper;
 use PDO;
+use Puzzle\Services\Lang;
 
 class SharedPuzzle extends BaseModel
 {
@@ -114,8 +115,8 @@ class SharedPuzzle extends BaseModel
         $stmt = $this->getDb()->prepare("
             SELECT ps.*,
                    pi.uid AS image_uid,
-                   COALESCE((SELECT label FROM puzzle_image_translations
-                              WHERE image_id = pi.id AND lang = 'fr'), '') AS image_label
+                   COALESCE((SELECT label FROM puzzle_image_translations WHERE image_id = pi.id AND lang = ?),
+                            (SELECT label FROM puzzle_image_translations WHERE image_id = pi.id AND lang = 'fr'), '') AS image_label
               FROM puzzle_shared ps
               JOIN puzzle_images pi ON pi.id = ps.image_id
              WHERE ps.status = 'active'
@@ -123,7 +124,7 @@ class SharedPuzzle extends BaseModel
                AND EXISTS (SELECT 1 FROM puzzle_shared_players p WHERE p.shared_id = ps.id AND " . SharedPlayer::ME . ")
              ORDER BY ps.last_activity_at DESC
         ");
-        $stmt->execute([$onlyId, $onlyId, ...$me]);
+        $stmt->execute([Lang::fromRequest(), $onlyId, $onlyId, ...$me]);
         $rows    = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $players = (new SharedPlayer())->byGames(array_map(fn($r) => (int) $r['id'], $rows), $device, $appId, $pollActiveWindow);
         $apiBase = defined('API_BASE_URL') ? rtrim(\API_BASE_URL, '/') : '';
@@ -367,7 +368,8 @@ class SharedPuzzle extends BaseModel
 
             $stmt = $db->prepare("SELECT COUNT(*) FROM puzzle_shared_pieces WHERE shared_id = ? AND state = 'locked'");
             $stmt->execute([$sharedId]);
-            $completion = (int) round(100 * (int) $stmt->fetchColumn() / max((int) $shared['piece_count'], 1));
+            // Arrondi vers le bas : 100 seulement quand toutes les pièces sont verrouillées (199 sur 200 → 99)
+            $completion = intdiv(100 * (int) $stmt->fetchColumn(), max((int) $shared['piece_count'], 1));
             $db->prepare('UPDATE puzzle_shared SET completion = ?, last_activity_at = NOW() WHERE id = ?')
                 ->execute([$completion, $sharedId]);
 
