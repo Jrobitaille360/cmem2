@@ -11,6 +11,15 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ---
 
+## [2.41.1] — 2026-12-17
+
+### Corrigé
+
+- Puzzle, parties partagées : `image_label` suit `Accept-Language` (fr, en, es, de, pt, repli sur le français) dans `GET /v2/puzzle/shared` et `POST /v2/puzzle/shared/join` ; il était toujours en français (directive puzzle #902).
+- Puzzle, parties partagées : `completion` est arrondi vers le bas et ne vaut 100 que lorsque toutes les pièces sont verrouillées ; 199 pièces sur 200 donnaient 100 (#902).
+
+---
+
 ## [2.41.0] — 2026-12-17
 
 ### Ajouté

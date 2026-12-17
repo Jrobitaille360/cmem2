@@ -551,7 +551,10 @@ Réponses :
 ```txt
 GET /v2/puzzle/shared
 Authorization: Bearer {device_token}
+Accept-Language: de
 ```
+
+`image_label` suit `Accept-Language` (fr, en, es, de, pt), avec repli sur le français ; la réponse de `POST /v2/puzzle/shared/join` aussi. `completion` est arrondi vers le bas : 100 seulement quand toutes les pièces sont verrouillées (199 sur 200 → 99).
 
 Réponse :
 
