@@ -220,8 +220,9 @@ class AccountPurgeService
 
     /**
      * Parties de casse-tête partagées : réattribuées au partenaire survivant.
-     * creator_id et partner_id sont NOT NULL avec cascade — sans réattribution,
-     * la partie disparaîtrait aussi pour le partenaire.
+     * creator_id et partner_id sont en cascade — sans réattribution, la partie
+     * disparaîtrait aussi pour le partenaire. La place et le nom du compte sont effacés ;
+     * une partie par lien (creator_id NULL) est supprimée s'il y jouait seul.
      */
     private static function reassignPuzzles(\PDO $db, int $userId, bool $dryRun, array &$report): void
     {
@@ -235,6 +236,10 @@ class AccountPurgeService
         } catch (\Throwable $e) {
             // Module puzzle absent de cette installation : rien à faire.
             return;
+        }
+
+        if (!$dryRun) {
+            self::removePuzzlePlayer($db, $userId);
         }
 
         foreach ($rows as $row) {
@@ -255,6 +260,22 @@ class AccountPurgeService
                    ->execute([$survivor, $survivor, (int) $row['id']]);
             }
             $report['puzzles_reassigned']++;
+        }
+    }
+
+    private static function removePuzzlePlayer(\PDO $db, int $userId): void
+    {
+        $stmt = $db->prepare('SELECT shared_id FROM puzzle_shared_players WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $games = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+        $db->prepare('DELETE FROM puzzle_shared_players WHERE user_id = ?')->execute([$userId]);
+
+        foreach ($games as $gameId) {
+            $db->prepare(
+                'DELETE FROM puzzle_shared WHERE id = ? AND creator_id IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM puzzle_shared_players p WHERE p.shared_id = puzzle_shared.id)'
+            )->execute([(int) $gameId]);
+            \Puzzle\Models\SharedPlayer::ensureCreator($db, (int) $gameId);
         }
     }
 

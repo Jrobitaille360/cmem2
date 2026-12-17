@@ -18,9 +18,13 @@ class LoggingMiddleware
      * inertes sans la passphrase, mais les accumuler dans les journaux serveur
      * n'a aucun intérêt et élargit la surface d'exposition.
      * (Directive 20260803_205805 — e2e-metadonnees-de-cle, §5.)
+     *
+     * /puzzle/shared/* : join transporte un code d'invitation (#896), pick et drop
+     * jusqu'à 1 000 pièces par appel (#898).
      */
     private const UNLOGGED_BODY_PATHS = [
         'e2e-key',
+        'puzzle/shared/',
     ];
 
     /**

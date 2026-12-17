@@ -16,4 +16,16 @@ class DateHelper
         }
         return str_replace(' ', 'T', $mysqlDatetime) . 'Z';
     }
+
+    /**
+     * Même instant, en ISO 8601 dans le fuseau de l'application ('2026-12-17T14:25:02-05:00').
+     * strtotime() seul lirait l'heure de la base comme une heure locale.
+     */
+    public static function toIso8601Local(?string $mysqlDatetime): ?string
+    {
+        if ($mysqlDatetime === null || $mysqlDatetime === '') {
+            return null;
+        }
+        return date('c', strtotime($mysqlDatetime . ' ' . ($_ENV['DB_TIMEZONE'] ?? '+00:00')));
+    }
 }

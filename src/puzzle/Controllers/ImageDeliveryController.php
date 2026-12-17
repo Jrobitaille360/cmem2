@@ -11,6 +11,7 @@ use Puzzle\Models\PuzzleTheme;
  *
  * Les fichiers sont sous uploads/puzzle/ protégé par .htaccess (Deny from all).
  * PHP valide le device_token (déjà fait dans PuzzleRouteHandler) avant d'arriver ici.
+ * Les images et thèmes inactifs ne sont servis qu'aux routes admin ($includeInactive).
  */
 class ImageDeliveryController
 {
@@ -27,9 +28,9 @@ class ImageDeliveryController
     // GET /puzzle/thumb/{uid}
     // -----------------------------------------------------------------------
 
-    public function serveThumb(string $uid, array $device = []): void
+    public function serveThumb(string $uid, bool $includeInactive = false): void
     {
-        $path = (new PuzzleImage())->getThumbPath($uid);
+        $path = (new PuzzleImage())->getThumbPath($uid, $includeInactive);
         $this->serveFile($path, $uid);
     }
 
@@ -37,9 +38,9 @@ class ImageDeliveryController
     // GET /puzzle/image/{uid}
     // -----------------------------------------------------------------------
 
-    public function serveImage(string $uid, array $device = []): void
+    public function serveImage(string $uid, bool $includeInactive = false): void
     {
-        $path = (new PuzzleImage())->getFullPath($uid);
+        $path = (new PuzzleImage())->getFullPath($uid, $includeInactive);
         $this->serveFile($path, $uid);
     }
 
@@ -47,9 +48,9 @@ class ImageDeliveryController
     // GET /puzzle/thumb/theme/{slug}
     // -----------------------------------------------------------------------
 
-    public function serveThemeThumb(string $slug): void
+    public function serveThemeThumb(string $slug, bool $includeInactive = false): void
     {
-        $path = (new PuzzleTheme())->getThumbPath($slug);
+        $path = (new PuzzleTheme())->getThumbPath($slug, $includeInactive);
         $this->serveFile($path, $slug);
     }
 

@@ -101,6 +101,8 @@ php private/tests/test_reminders_deprecations_removed.php
 php private/tests/test_puzzle_admin.php
 php private/tests/test_puzzle_free_access.php
 php private/tests/test_puzzle_share.php
+php private/tests/test_puzzle_shared_link.php
+php private/tests/test_puzzle_shared_blocks.php
 php private/tests/test_quiz.php
 php private/tests/test_quiz2.php
 php private/tests/test_quiz3.php
@@ -132,7 +134,7 @@ Tests execute real HTTP requests via cURL against a running server. Each test fi
 ### Database initialization
 
 ```bash
-mysql -u root -p < docs/v-2-40-0/build_DB-v-2.40.0.sql
+mysql -u root -p < docs/v-2-41-0/build_DB-v-2.41.0.sql
 ```
 
 ## Architecture

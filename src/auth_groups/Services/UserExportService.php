@@ -56,6 +56,7 @@ class UserExportService
         'quizzes'               => ['quiz_quizzes', 'user_id'],
         'jsq_paquets'           => ['jsq_paquets', 'owner_id'],
         'jsq_cartes_journal'    => ['jsq_cartes_journal', 'user_id'],
+        'puzzle_shared_players' => ['puzzle_shared_players', 'user_id'],
         'booking_pages'         => ['booking_pages', 'owner_id'],
         'tenant_modules'        => ['tenant_modules', 'owner_id'],
         'ai_usage'              => ['ai_usage', 'user_id'],

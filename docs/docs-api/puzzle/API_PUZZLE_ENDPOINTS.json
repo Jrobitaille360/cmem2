@@ -27,10 +27,10 @@
         {
           "method": "GET",
           "path": "/v2/puzzle/carousel",
-          "description": "Retourne les 30 images actives du carrousel principal, triées par sort_order. Les labels sont traduits selon Accept-Language (fr | en | es, repli sur fr).",
+          "description": "Retourne les 30 images actives du carrousel principal, triées par sort_order. Les labels sont traduits selon Accept-Language (fr | en | es | de | pt, repli sur fr).",
           "headers": {
             "Authorization": "Bearer {device_token}",
-            "Accept-Language": "fr | en | es (optional, default fr)"
+            "Accept-Language": "fr | en | es | de | pt (optional, default fr)"
           },
           "responses": {
             "200": "{ success: true, message: 'Carrousel chargé', data: { images: [ { uid: string, label: string, thumb_url: string, full_url: string, themes: string[], created_at: ISO 8601 } ], total: integer } }",
@@ -87,7 +87,7 @@
           "description": "Retourne tous les thèmes actifs avec leur label traduit et le nombre d'images actives associées.",
           "headers": {
             "Authorization": "Bearer {device_token}",
-            "Accept-Language": "fr | en | es (optional)"
+            "Accept-Language": "fr | en | es | de | pt (optional)"
           },
           "responses": {
             "200": "{ success: true, message: 'Thèmes chargés', data: { themes: [ { slug: string, label: string, thumb_url: string, image_count: integer } ] } }",
@@ -103,7 +103,7 @@
           },
           "headers": {
             "Authorization": "Bearer {device_token}",
-            "Accept-Language": "fr | en | es (optional)"
+            "Accept-Language": "fr | en | es | de | pt (optional)"
           },
           "responses": {
             "200": "{ success: true, message: 'Images du thème chargées', data: { theme: { slug: string, label: string }, images: [ { uid, label, thumb_url, full_url, themes, created_at } ], total: integer } }",
@@ -227,49 +227,93 @@
       ]
     },
     "shared": {
-      "description": "Casse-têtes partagés entre deux comptes : chaque appareil doit être lié à un compte (pending ou approuvé). Appareil non lié → 401 AUTH_REQUIRED ; compte suspendu → 403 ACCOUNT_SUSPENDED. Synchronisation par polling (2–3 s). L'état des pièces est autoritaire côté serveur.",
+      "description": "Casse-têtes partagés, deux façons de jouer. Par lien : sans compte, jusqu'à 6 joueurs, chacun choisit un nom pour la partie. Par pseudonyme : deux comptes (pending ou approuvé). Compte suspendu → 403 ACCOUNT_SUSPENDED. Synchronisation par polling (2–3 s). L'état des pièces est autoritaire côté serveur.",
+      "player_object": "{ seat: integer (1 à max_players), name: string|null, is_creator: boolean, is_you: boolean, active: boolean (vu il y a moins de 10 s) }",
+      "settings": "{ rows: integer|null, cols: integer|null, piece_type: 'jigsaw'|'square', rotation_enabled: boolean } — réglages de la partie, à plat dans la liste, join, la création par lien et state. rows et cols sont null pour une partie par pseudonyme",
+      "coordinates": "x et y sont des flottants double précision rendus tels que reçus (12 décimales au moins). Partie par lien : le serveur ne déplace ni ne verrouille aucune pièce de lui-même, seul locked = true verrouille. Partie par pseudonyme : une pièce posée près de sa cible est verrouillée et recentrée par le serveur",
       "auth_required": true,
       "auth_type": "DEVICE_TOKEN",
       "routes": [
         {
           "method": "POST",
           "path": "/v2/puzzle/shared",
-          "description": "Crée un nouveau casse-tête partagé entre l'appareil courant (créateur) et le partenaire identifié par son pseudonyme. Toutes les pièces commencent dans le bac (tray).",
+          "description": "Crée un casse-tête partagé. Avec display_name et sans partner_pseudo : partie par lien, sans compte, la réponse contient invite_code (valide 48 h, renvoyé une seule fois). Avec partner_pseudo : partie à deux comptes, display_name est ignoré. Toutes les pièces commencent dans le bac (tray).",
           "body": {
             "image_uid":         "string (required) — UID d'une image active de la banque",
-            "piece_count":       "integer (required, >= 2) — Nombre de pièces",
-            "partner_pseudo":    "string (required) — Pseudonyme du partenaire (compte non suspendu)"
+            "piece_count":       "integer (required, 2 à 1000) — Nombre de pièces",
+            "display_name":      "string (required pour une partie par lien) — 1 à 30 lettres, chiffres, espaces ou _ . - '",
+            "rows":              "integer (required pour une partie par lien) — rangées ; rows × cols = piece_count",
+            "cols":              "integer (required pour une partie par lien) — colonnes",
+            "piece_type":        "string (optional, default 'jigsaw') — 'jigsaw' ou 'square' ; partie par lien",
+            "rotation_enabled":  "boolean (optional, default false) — partie par lien ; chaque pièce reçoit une orientation de départ de 0 à 3, tirée par le serveur",
+            "partner_pseudo":    "string (required pour une partie par pseudonyme) — Pseudonyme du partenaire (compte non suspendu)"
           },
           "responses": {
             "201": "{ success: true, message: 'Casse-tête partagé créé', data: { uid: string, image_uid: string, piece_count: integer, creator_pseudo: string, partner_pseudo: string, completion: 0, is_creator: true, partner_active: false, status: 'active' } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "201_link": "Partie par lien : mêmes champs + image_label, thumb_url, last_activity_at, settings, max_players: 6, players: [player_object], invite_code: string, invite_expires_at: ISO 8601",
+            "401": "device_token absent ou expiré | AUTH_REQUIRED (partner_pseudo sans compte lié)",
             "403": "ACCOUNT_SUSPENDED",
             "404": "Image inactive ou UID introuvable",
             "404_partner": "{ success: false, errors: { code: 'PARTNER_NOT_FOUND' } } — pseudonyme introuvable ou compte suspendu",
             "409": "{ success: false, errors: { code: 'ALREADY_IN_GAME' } } — une partie active existe déjà avec ce partenaire",
-            "422": "Champ requis manquant ou piece_count < 2"
+            "409_link": "TOO_MANY_GAMES — 10 parties actives au maximum par appareil",
+            "422": "Champ requis manquant, display_name invalide, piece_count < 2 ou > 1000, réglages invalides (errors.field)"
           }
         },
         {
           "method": "GET",
           "path": "/v2/puzzle/shared",
-          "description": "Retourne la liste des casse-têtes partagés actifs de l'appareil (créateur ou partenaire).",
+          "description": "Retourne les casse-têtes partagés actifs de l'appareil ou de son compte. partner_pseudo contient les noms de tous les autres joueurs, séparés par une virgule.",
           "responses": {
-            "200": "{ success: true, message: 'Casse-tête partagés chargés', data: { games: [ { uid, image_uid, image_label, thumb_url, piece_count, completion, status, is_creator: bool, creator_pseudo, partner_pseudo, partner_active: bool, last_activity_at } ] } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "200": "{ success: true, message: 'Casse-tête partagés chargés', data: { games: [ { uid, image_uid, image_label, thumb_url, piece_count, settings, completion, status, is_creator: bool, creator_pseudo, partner_pseudo, partner_active: bool, max_players, players: [player_object], last_activity_at } ] } }",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v2/puzzle/shared/join",
+          "description": "Rejoint une partie par lien avec son code. Un appareil qui y joue déjà garde sa place et son nom.",
+          "body": {
+            "code":         "string (required) — invite_code transmis par le créateur",
+            "display_name": "string (required) — 1 à 30 lettres, chiffres, espaces ou _ . - ' ; unique dans la partie (casse ignorée)"
+          },
+          "responses": {
+            "200": "{ success: true, message: 'Partie rejointe', data: mêmes champs qu'un élément de GET /v2/puzzle/shared }",
+            "401": "device_token absent ou expiré",
+            "403": "ACCOUNT_SUSPENDED",
+            "404": "INVITE_INVALID — code inconnu, expiré ou remplacé, ou partie terminée",
+            "409": "GAME_FULL | NAME_TAKEN | TOO_MANY_GAMES",
+            "422": "code ou display_name manquant ou invalide",
+            "429": "RATE_LIMITED + en-tête Retry-After — 20 codes erronés par heure et par IP"
+          },
+          "client_notes": "Mettre le code dans le fragment du lien (#...) plutôt que dans la requête : il n'apparaît alors ni dans les journaux serveur ni dans l'en-tête Referer."
+        },
+        {
+          "method": "POST",
+          "path": "/v2/puzzle/shared/{shared_uid}/invite",
+          "description": "Crée un nouveau code d'invitation (48 h) ; l'ancien cesse de fonctionner. Réservé au créateur d'une partie par lien.",
+          "params": {
+            "shared_uid": "string (required)"
+          },
+          "responses": {
+            "200": "{ success: true, message: 'Invitation renouvelée', data: { invite_code: string, invite_expires_at: ISO 8601 } }",
+            "401": "device_token absent ou expiré",
+            "403": "NOT_CREATOR | ACCOUNT_SUSPENDED",
+            "404": "SHARED_NOT_FOUND",
+            "409": "NOT_LINK_GAME — partie créée par pseudonyme"
           }
         },
         {
           "method": "GET",
           "path": "/v2/puzzle/shared/{shared_uid}/state",
-          "description": "Charge l'état complet du casse-tête partagé : toutes les pièces + last_event_id. Appeler à l'ouverture de l'écran de jeu, puis utiliser /events pour le polling incrémental.",
+          "description": "Charge l'état complet du casse-tête partagé : les pièces sorties du bac + last_event_id. Si rotation_enabled, les pièces du bac sont aussi renvoyées, avec leur orientation. Appeler à l'ouverture de l'écran de jeu, puis utiliser /events pour le polling incrémental.",
           "params": {
             "shared_uid": "string (required) — UID du partagé"
           },
           "responses": {
-            "200": "{ success: true, message: 'État chargé', data: { shared_uid, image_uid, piece_count, seed: integer|null, completion, last_event_id: integer, pieces: [ { piece_id, state, x, y, rotation, held_by, by } ] } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "200": "{ success: true, message: 'État chargé', data: { shared_uid, image_uid, piece_count, settings, seed: integer|null, completion, last_event_id: integer, pieces: [ { piece_id, state, x, y, rotation, held_by, held_by_seat, by, by_seat } ], max_players, players: [player_object] } }",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED",
             "404": "{ success: false, errors: { code: 'SHARED_NOT_FOUND' } } — archivé ou non participant"
           },
@@ -278,28 +322,29 @@
         {
           "method": "POST",
           "path": "/v2/puzzle/shared/{shared_uid}/pick",
-          "description": "Prend une pièce (verrou exclusif). La pièce passe à l'état held pour cet utilisateur et un événement held est inséré dans puzzle_shared_events. Refusé si la pièce est verrouillée (placée) ou déjà tenue par le partenaire.",
+          "description": "Prend une ou plusieurs pièces (verrou exclusif), toutes ou aucune. Elles passent à l'état held, avec un événement held chacune. Refusé si l'une est verrouillée (placée) ou tenue par un autre joueur. Une pièce tenue plus de 30 s est relâchée ; reprendre une pièce qu'on tient déjà relance ce délai.",
           "params": {
             "shared_uid": "string (required)"
           },
           "body": {
-            "piece_id": "integer (required) — Index de la pièce (0 à piece_count-1)"
+            "piece_id":  "integer (required sans piece_ids) — Index de la pièce (0 à piece_count-1)",
+            "piece_ids": "integer[] (required sans piece_id) — Plusieurs pièces, sans doublon, jusqu'à piece_count"
           },
           "responses": {
-            "200": "{ success: true, message: 'Pièce prise', data: { piece_id: integer, state: 'held', held_by: string, event_id: integer } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "200": "{ success: true, message: 'Pièce prise', data: { piece_id: integer, state: 'held', held_by: string, held_by_seat: integer, event_id: integer } } — avec piece_ids : piece_ids à la place de piece_id ; event_id est le dernier événement du bloc",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED",
             "404": "SHARED_NOT_FOUND",
-            "409": "Pièce déjà tenue par le partenaire",
-            "422": "piece_id manquant",
-            "423": "{ success: false, errors: { code: 'LOCKED' } } — pièce déjà placée définitivement"
+            "409": "{ errors: { code: 'HELD_BY_OTHER', piece_id } } — pièce tenue par un autre joueur, aucune pièce prise",
+            "422": "piece_id ou piece_ids manquant, hors de la partie ou en double",
+            "423": "{ errors: { code: 'LOCKED', piece_id } } — pièce déjà placée, aucune pièce prise"
           },
           "client_notes": "Appeler quand le joueur saisit une pièce. Si 409/423, refuser la saisie localement."
         },
         {
           "method": "POST",
           "path": "/v2/puzzle/shared/{shared_uid}/drop",
-          "description": "Pose une pièce précédemment prise via /pick. Mise à jour atomique de puzzle_shared_pieces + insertion dans puzzle_shared_events. La pièce doit être tenue par l'appelant.",
+          "description": "Pose une ou plusieurs pièces prises via /pick, toutes ou aucune, dans une seule transaction. Elles doivent toutes être tenues par l'appelant. Les événements d'un même appel sont toujours lus ensemble par /events.",
           "params": {
             "shared_uid": "string (required)"
           },
@@ -307,24 +352,26 @@
             "piece_id": "integer (required) — Index de la pièce (0 à piece_count-1)",
             "x":        "float (required sauf si to_tray=true) — Position X sur le plateau",
             "y":        "float (required sauf si to_tray=true) — Position Y sur le plateau",
-            "rotation": "integer (optional, default 0) — 0 à 3, quarts de tour",
+            "rotation": "integer (optional) — 0 à 3, quarts de tour. Absente : inchangée (partie par lien) ou 0 (par pseudonyme). Toujours 0 si rotation_enabled est faux",
             "to_tray":  "boolean (optional, default false) — true pour renvoyer la pièce dans le bac",
-            "locked":   "boolean (optional, default false) — true si pièce correctement placée"
+            "locked":   "boolean (optional, default false) — true si pièce correctement placée",
+            "pieces":   "object[] (à la place des champs ci-dessus) — [ { piece_id, x, y, rotation, to_tray, locked } ], sans doublon, jusqu'à piece_count"
           },
           "responses": {
             "200": "{ success: true, message: 'Pièce posée', data: { piece_id: integer, state: string, x: float, y: float, rotation: integer, event_id: integer, completion: integer } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "200_pieces": "Avec pieces : { success: true, message: 'Pièces posées', data: { event_id: integer, completion: integer } }",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED",
             "404": "SHARED_NOT_FOUND",
-            "409": "Pièce non tenue par l'appelant — refaire /pick",
-            "422": "piece_id requis ; x et y requis sauf si to_tray=true"
+            "409": "{ errors: { code: 'NOT_HELD_BY_YOU', piece_id } } — pièce non tenue par l'appelant, rien n'est posé ; refaire /pick",
+            "422": "piece_id requis ; x et y requis sauf si to_tray=true ; rotation hors de 0 à 3 (partie par lien) ; doublon dans pieces"
           },
           "client_notes": "Séquence : /pick à la saisie, /drop au relâchement. Ne pas attendre la réponse avant d'afficher le mouvement localement."
         },
         {
           "method": "GET",
           "path": "/v2/puzzle/shared/{shared_uid}/events",
-          "description": "Retourne les événements des deux joueurs survenus depuis after (exclusif) ; le champ by donne l'auteur. Indique si le partenaire est actif (last_seen_at < 10 s).",
+          "description": "Retourne les événements de tous les joueurs survenus depuis after (exclusif) ; by et by_seat donnent l'auteur (null s'il a quitté la partie). partner_active : au moins un autre joueur est actif (vu il y a moins de 10 s).",
           "params": {
             "shared_uid": "string (required)"
           },
@@ -332,9 +379,9 @@
             "after": "integer (required) — last_event_id du dernier poll (0 pour le premier appel si inconnu)"
           },
           "responses": {
-            "200_events": "{ success: true, message: 'Événements disponibles', data: { events: [ { event_id, piece_id, state: 'held'|'floating'|'locked'|'tray', x: float|null, y: float|null, rotation, held_by: string|null, by: string, at: ISO 8601 } ], last_event_id: integer, completion: integer, partner_active: boolean } }",
-            "200_empty":  "{ success: true, message: 'Aucun événement',         data: { events: [], last_event_id: integer, completion: integer, partner_active: boolean } }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "200_events": "{ success: true, message: 'Événements disponibles', data: { events: [ { event_id, piece_id, state: 'held'|'floating'|'locked'|'tray', x: float|null, y: float|null, rotation, held_by: string|null, held_by_seat: integer|null, by: string|null, by_seat: integer|null, at: ISO 8601 } ], last_event_id: integer, completion: integer, partner_active: boolean, players: [player_object] } }",
+            "200_empty":  "{ success: true, message: 'Aucun événement',         data: { events: [], last_event_id: integer, completion: integer, partner_active: boolean, players: [player_object] } }",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED",
             "404": "SHARED_NOT_FOUND"
           },
@@ -343,13 +390,13 @@
         {
           "method": "POST",
           "path": "/v2/puzzle/shared/{shared_uid}/leave",
-          "description": "Quitter le casse-tête partagé. Archive le partagé (status = archived) pour les deux participants. Accessible au créateur comme au partenaire.",
+          "description": "Quitter le casse-tête partagé ; les pièces tenues sont relâchées. Partie par lien : la place se libère et les autres continuent ; archivée au départ du dernier joueur. Si le créateur part, le plus ancien joueur restant prend son rôle (is_creator). Partie par pseudonyme : archivée pour les deux.",
           "params": {
             "shared_uid": "string (required)"
           },
           "responses": {
             "200": "{ success: true, message: 'Vous avez quitté le casse-tête partagé' }",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "401": "device_token absent ou expiré",
             "403": "ACCOUNT_SUSPENDED",
             "404": "SHARED_NOT_FOUND"
           }
@@ -363,7 +410,7 @@
           },
           "responses": {
             "204": "Supprimé, sans corps",
-            "401": "device_token absent ou expiré | AUTH_REQUIRED (appareil non lié à un compte)",
+            "401": "device_token absent ou expiré",
             "403": "{ success: false, errors: { code: 'NOT_CREATOR' } }",
             "404": "SHARED_NOT_FOUND"
           }
@@ -373,27 +420,32 @@
   },
   "error_codes": {
     "DEVICE_NOT_FOUND":         "Token d'appareil inconnu ou expiré — HTTP 401",
-    "AUTH_REQUIRED":            "Parties partagées : appareil non lié à un compte — HTTP 401",
+    "AUTH_REQUIRED":            "Invitation par pseudonyme : appareil non lié à un compte — HTTP 401",
     "ACCOUNT_SUSPENDED":        "Compte lié suspendu (parties partagées, backup/claim, link-device) — HTTP 403",
     "BACKUP_CLAIM_FORBIDDEN":   "Appareil non lié au compte propriétaire du pseudonyme, ou pseudonyme inexistant — HTTP 403",
-    "BACKUP_NOT_FOUND":         "Aucune sauvegarde pour ce compte (backup/claim) — HTTP 404",
-    "RATE_LIMITED":             "Trop de sauvegardes pour cet appareil (30/h) ou trop de nouveaux appareils anonymes pour cette IP (30/h) — HTTP 429",
+    "BACKUP_NOT_FOUND":         "Aucune sauvegarde sur un autre appareil du compte (backup/claim) — HTTP 404",
+    "RATE_LIMITED":             "Trop de sauvegardes pour cet appareil (30/h) ou trop de nouveaux appareils anonymes pour cette IP (30/h), ou trop de codes d'invitation erronés pour cette IP (20/h) — HTTP 429",
     "NO_REPLACEMENT_AVAILABLE": "Aucune image de remplacement disponible — HTTP 404",
     "ALREADY_REPLACED_TODAY":   "Un remplacement a déjà eu lieu aujourd'hui — HTTP 429",
     "THEME_NOT_FOUND":          "Slug de thème inexistant ou inactif — HTTP 404",
     "PARTNER_NOT_FOUND":        "Pseudonyme partenaire introuvable ou compte suspendu — HTTP 404",
-    "SHARED_NOT_FOUND":         "Casse-tête partagé introuvable ou archivé — HTTP 404",
+    "SHARED_NOT_FOUND":         "Casse-tête partagé introuvable, archivé, ou dont l'appareil n'est pas joueur — HTTP 404",
+    "INVITE_INVALID":           "Code d'invitation inconnu, expiré ou remplacé — HTTP 404",
+    "GAME_FULL":                "Partie par lien complète (6 joueurs) — HTTP 409",
+    "NAME_TAKEN":               "Nom déjà pris dans la partie — HTTP 409",
+    "TOO_MANY_GAMES":           "10 parties actives au maximum par appareil — HTTP 409",
+    "NOT_LINK_GAME":            "Pas d'invitation par lien pour une partie créée par pseudonyme — HTTP 409",
     "NOT_CREATOR":              "Action réservée au créateur du partagé — HTTP 403"
   },
   "client_integration": {
     "token_storage": {
       "device_token": "SharedPreferences — clé 'puzzle_device_token'. Généré via POST /v2/devices/android/register, stable 365 jours.",
       "device_uuid":  "SharedPreferences — clé 'puzzle_device_uuid'. UUID v4, généré une fois à l'installation.",
-      "pseudonym":    "SharedPreferences — clé 'puzzle_pseudonym'. Géré via POST /v2/devices/android/pseudonym. Requis pour le mode partagé."
+      "pseudonym":    "SharedPreferences — clé 'puzzle_pseudonym'. Géré via POST /v2/devices/android/pseudonym. Requis seulement pour les parties par pseudonyme."
     },
     "token_renewal": "Si 401 sur un endpoint protégé, rappeler POST /v2/devices/android/register avec le même device_uuid. Le serveur renouvelle le token. Stocker le nouveau device_token.",
     "access_check":  "Plus nécessaire : toutes les fonctions sont gratuites. GET /v2/access/status reste servi, inchangé, pour les clients existants.",
-    "language": "Envoyer Accept-Language: fr|en|es dans toutes les requêtes pour obtenir les labels traduits.",
+    "language": "Envoyer Accept-Language: fr|en|es|de|pt dans toutes les requêtes pour obtenir les labels traduits.",
     "image_loading": "Les images sont protégées. Utiliser Image.network() avec headers: {'Authorization': 'Bearer $deviceToken'}. Cache-Control: private, max-age=86400 — laisser Flutter/HTTP cacher.",
     "shared_polling": {
       "interval_ms": 2500,

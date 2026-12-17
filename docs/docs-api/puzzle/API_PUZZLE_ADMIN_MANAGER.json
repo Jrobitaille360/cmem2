@@ -68,11 +68,13 @@
             "label_fr": "string (required) - Label en français",
             "label_en": "string (optional) - Label en anglais",
             "label_es": "string (optional) - Label en espagnol",
+            "label_de": "string (optional) - Label en allemand",
+            "label_pt": "string (optional) - Label en portugais",
             "status": "string (optional, default: 'active') - 'active' ou 'inactive'",
             "sort_order": "integer (optional) - Position dans le carrousel ; auto-calculé si absent"
           },
           "responses": {
-            "201": "{ success: true, message: 'Image créée', data: { uid: string, thumb_url: string (/puzzle/admin/thumb/{uid}), full_url: string (/puzzle/admin/image/{uid}), status: string, translations: { fr: string, en: string|null, es: string|null } } }",
+            "201": "{ success: true, message: 'Image créée', data: { uid: string, thumb_url: string (/puzzle/admin/thumb/{uid}), full_url: string (/puzzle/admin/image/{uid}), status: string, translations: { fr: string, en: string|null, es: string|null, de: string|null, pt: string|null } } }",
             "401": "Token absent ou invalide",
             "403": "Rôle insuffisant",
             "422": "{ success: false, message: string, errors: [ { field: string, code: string, message: string } ] } — label_fr manquant, fichier absent ou type non supporté"
@@ -107,9 +109,11 @@
             "uid": "string (required) - UUID v4 de l'image"
           },
           "body": {
-            "label_fr": "string (optional) - Nouveau label français",
-            "label_en": "string (optional) - Nouveau label anglais",
-            "label_es": "string (optional) - Nouveau label espagnol",
+            "label_fr": "string (optional) - Nouveau label français ; vide → 422",
+            "label_en": "string (optional) - Nouveau label anglais ; vide = effacer",
+            "label_es": "string (optional) - Nouveau label espagnol ; vide = effacer",
+            "label_de": "string (optional) - Nouveau label allemand ; vide = effacer",
+            "label_pt": "string (optional) - Nouveau label portugais ; vide = effacer",
             "status": "string (optional) - 'active' ou 'inactive'",
             "sort_order": "integer (optional) - Nouvelle position dans le carrousel",
             "is_carousel": "boolean (optional) - Inclure ou exclure du carrousel"
@@ -119,7 +123,8 @@
             "401": "Token absent ou invalide",
             "403": "Rôle insuffisant",
             "404": "UID introuvable",
-            "422": "{ success: false, message: string, errors: [ { field: 'status', code: 'invalid', message: string } ] } — status invalide"
+            "422": "{ success: false, message: string, errors: [ { field: 'status', code: 'invalid', message: string } ] } — status invalide, label_fr vide ou nom de plus de 255 caractères",
+            "415": "JSON_REQUIRED — corps multipart refusé : envoyer du JSON"
           }
         },
         {
@@ -179,11 +184,13 @@
             "label_fr": "string (required) - Label en français",
             "label_en": "string (optional) - Label en anglais",
             "label_es": "string (optional) - Label en espagnol",
+            "label_de": "string (optional) - Label en allemand",
+            "label_pt": "string (optional) - Label en portugais",
             "status": "string (optional, default: 'active') - 'active' ou 'inactive'",
             "sort_order": "integer (optional) - Position ; auto-calculé si absent"
           },
           "responses": {
-            "201": "{ success: true, message: 'Thème créé', data: { slug: string, thumb_url: string, sort_order: integer, status: string, image_count: 0, translations: { fr: string, en: string|null, es: string|null } } }",
+            "201": "{ success: true, message: 'Thème créé', data: { slug: string, thumb_url: string, sort_order: integer, status: string, image_count: 0, translations: { fr: string, en: string|null, es: string|null, de: string|null, pt: string|null } } }",
             "401": "Token absent ou invalide",
             "403": "Rôle insuffisant",
             "409": "{ success: false, message: 'Ce slug existe déjà', errors: [ { field: 'slug', code: 'duplicate', message: string } ] }",
@@ -207,15 +214,16 @@
         {
           "method": "PUT",
           "path": "/puzzle/admin/themes/{slug}",
-          "description": "Modifier un thème existant. Corps multipart/form-data. Tous les champs sont optionnels — seuls les champs fournis sont mis à jour. Si thumb est fournie, elle remplace la miniature existante. Retourne l'objet thème complet après modification.",
+          "description": "Modifier un thème existant. Corps JSON. Tous les champs sont optionnels — seuls les champs fournis sont mis à jour. La miniature se remplace par POST /puzzle/admin/themes/{slug}/thumb. Retourne l'objet thème complet après modification.",
           "params": {
             "slug": "string (required) - Identifiant du thème"
           },
           "body": {
-            "thumb": "file (optional) - Nouvelle miniature (remplace l'ancienne) — champ nommé 'thumb'",
-            "label_fr": "string (optional) - Nouveau label français",
-            "label_en": "string (optional) - Nouveau label anglais",
-            "label_es": "string (optional) - Nouveau label espagnol",
+            "label_fr": "string (optional) - Nouveau label français ; vide → 422",
+            "label_en": "string (optional) - Nouveau label anglais ; vide = effacer",
+            "label_es": "string (optional) - Nouveau label espagnol ; vide = effacer",
+            "label_de": "string (optional) - Nouveau label allemand ; vide = effacer",
+            "label_pt": "string (optional) - Nouveau label portugais ; vide = effacer",
             "status": "string (optional) - 'active' ou 'inactive'",
             "sort_order": "integer (optional) - Nouvelle position"
           },
@@ -224,7 +232,26 @@
             "401": "Token absent ou invalide",
             "403": "Rôle insuffisant",
             "404": "Slug introuvable",
-            "422": "{ success: false, message: string, errors: [ { field: 'status', code: 'invalid', message: string } ] } — status invalide"
+            "422": "{ success: false, message: string, errors: [ { field: 'status', code: 'invalid', message: string } ] } — status invalide, label_fr vide ou nom de plus de 255 caractères",
+            "415": "JSON_REQUIRED — corps multipart refusé : envoyer du JSON"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/puzzle/admin/themes/{slug}/thumb",
+          "description": "Remplacer la miniature d'un thème. Corps multipart/form-data, mêmes contrôles qu'à la création. L'ancien fichier est supprimé et thumb_url change (?v=…), pour contourner les caches.",
+          "params": {
+            "slug": "string (required) - Identifiant du thème"
+          },
+          "body": {
+            "thumb": "file (required) - Miniature JPEG ou PNG, max 5 Mo — champ nommé 'thumb'"
+          },
+          "responses": {
+            "200": "{ success: true, message: 'Miniature remplacée', data: { slug: string, thumb_url: string, sort_order: integer, status: string, image_count: integer, translations: object } }",
+            "401": "Token absent ou invalide",
+            "403": "Rôle insuffisant",
+            "404": "Slug introuvable",
+            "422": "Fichier absent, trop lourd ou d'un format non supporté"
           }
         },
         {
@@ -294,7 +321,7 @@
       ]
     },
     "image_delivery": {
-      "description": "Livraison des fichiers image pour le SPA admin — mêmes fichiers que /v2/puzzle/thumb|image mais authentifiés par JWT ADMINISTRATEUR au lieu du device_token.",
+      "description": "Livraison des fichiers image pour le SPA admin — mêmes fichiers que /v2/puzzle/thumb|image mais authentifiés par JWT ADMINISTRATEUR au lieu du device_token. Les images et thèmes inactifs sont servis ici, jamais aux joueurs.",
       "auth_required": true,
       "auth_type": "JWT_BEARER",
       "routes": [

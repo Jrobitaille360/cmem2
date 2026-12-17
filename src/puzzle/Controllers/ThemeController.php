@@ -6,6 +6,7 @@ use AuthGroups\Middleware\LoggingMiddleware;
 use AuthGroups\Utils\Response;
 use Puzzle\Models\PuzzleTheme;
 use Puzzle\Models\PuzzleImage;
+use Puzzle\Services\Lang;
 
 /**
  * ThemeController — inventaire thématique (abonnés)
@@ -20,7 +21,7 @@ class ThemeController
     {
         LoggingMiddleware::logEntry();
 
-        $lang   = $this->resolveLang();
+        $lang   = Lang::fromRequest();
         $themes = (new PuzzleTheme())->getActiveThemes($lang);
         LoggingMiddleware::logExit(200);
         Response::success('Thèmes chargés', ['themes' => $themes]);
@@ -34,7 +35,7 @@ class ThemeController
     {
         LoggingMiddleware::logEntry();
 
-        $lang       = $this->resolveLang();
+        $lang       = Lang::fromRequest();
         $themeModel = new PuzzleTheme();
         $theme      = $themeModel->findActiveBySlug($slug, $lang);
 
@@ -52,16 +53,5 @@ class ThemeController
             'images' => $images,
             'total'  => count($images),
         ]);
-    }
-
-    // -----------------------------------------------------------------------
-    // Helper
-    // -----------------------------------------------------------------------
-
-    private function resolveLang(): string
-    {
-        $header = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? 'fr';
-        $lang   = strtolower(substr(trim($header), 0, 2));
-        return in_array($lang, ['fr', 'en', 'es'], true) ? $lang : 'fr';
     }
 }

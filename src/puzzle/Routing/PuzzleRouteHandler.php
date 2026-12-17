@@ -30,7 +30,7 @@ use WebDevice\Models\WebDevice;
  *  - GET  /v2/puzzle/image/{uid}                    → device_token
  *  - GET|POST /v2/puzzle/backup                     → device_token (POST limité par appareil)
  *  - POST /v2/puzzle/backup/claim                   → device_token lié au compte propriétaire du pseudonyme
- *  - /v2/puzzle/shared[/...]                        → device_token lié à un compte non suspendu
+ *  - /v2/puzzle/shared[/...]                        → device_token (compte requis pour inviter par pseudonyme)
  *
  * requiresAuth = false : le middleware de base est ignoré ; chaque branche
  * gère elle-même son niveau d'authentification.
@@ -128,7 +128,7 @@ class PuzzleRouteHandler extends BaseRouteHandler
             if ($s2 === 'theme' && $s3 !== '') {
                 (new ImageDeliveryController())->serveThemeThumb($s3);
             } elseif ($s2 !== '') {
-                (new ImageDeliveryController())->serveThumb($s2, $device);
+                (new ImageDeliveryController())->serveThumb($s2);
             } else {
                 Response::error('Endpoint non trouvé', null, 404);
             }
@@ -143,7 +143,7 @@ class PuzzleRouteHandler extends BaseRouteHandler
             if ($device === null) return;
 
             if ($s2 !== '' && $method === 'GET') {
-                (new ImageDeliveryController())->serveImage($s2, $device);
+                (new ImageDeliveryController())->serveImage($s2);
             } else {
                 Response::error('Endpoint non trouvé', null, 404);
             }
@@ -186,6 +186,11 @@ class PuzzleRouteHandler extends BaseRouteHandler
                 return;
             }
 
+            if ($s2 === 'join' && $s3 === '' && $method === 'POST') {
+                (new SharedController())->join($device);
+                return;
+            }
+
             $sharedUid = $s2;
 
             if ($s3 === '' && $method === 'DELETE') {
@@ -198,6 +203,8 @@ class PuzzleRouteHandler extends BaseRouteHandler
                 (new SharedController())->drop($sharedUid, $device);
             } elseif ($s3 === 'events' && $method === 'GET') {
                 (new SharedController())->getEvents($sharedUid, $device);
+            } elseif ($s3 === 'invite' && $method === 'POST') {
+                (new SharedController())->invite($sharedUid, $device);
             } elseif ($s3 === 'leave' && $method === 'POST') {
                 (new SharedController())->leave($sharedUid, $device);
             } else {
@@ -234,9 +241,9 @@ class PuzzleRouteHandler extends BaseRouteHandler
 
         if ($s2 === 'thumb' && $method === 'GET') {
             if ($s3 === 'theme' && $s4 !== '') {
-                (new ImageDeliveryController())->serveThemeThumb($s4);
+                (new ImageDeliveryController())->serveThemeThumb($s4, true);
             } elseif ($s3 !== '') {
-                (new ImageDeliveryController())->serveThumb($s3);
+                (new ImageDeliveryController())->serveThumb($s3, true);
             } else {
                 Response::error('Endpoint non trouvé', null, 404);
             }
@@ -244,7 +251,7 @@ class PuzzleRouteHandler extends BaseRouteHandler
         }
 
         if ($s2 === 'image' && $s3 !== '' && $method === 'GET') {
-            (new ImageDeliveryController())->serveImage($s3);
+            (new ImageDeliveryController())->serveImage($s3, true);
             return;
         }
 

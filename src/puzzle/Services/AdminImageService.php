@@ -9,7 +9,7 @@ use AuthGroups\Utils\Response;
  *
  * Gère :
  *  - processImageUpload(string $uid): array  — full + thumb depuis $_FILES['image']
- *  - processThemeThumb(string $slug): array  — thumb de thème depuis $_FILES['thumb']
+ *  - processThemeThumb(string $name): array  — thumb de thème depuis $_FILES['thumb']
  *
  * Format de sortie uniforme : JPEG quelle que soit la source (JPEG ou PNG acceptés).
  * Chemins retournés : relatifs depuis PUZZLE_UPLOAD_DIR (pour stockage en DB).
@@ -62,10 +62,10 @@ class AdminImageService
      * Traite $_FILES['thumb'] pour générer le thumbnail d'un thème.
      * Retourne le chemin relatif pour stockage en DB.
      *
-     * @param string $slug  Slug du thème (utilisé comme nom de fichier)
-     * @return array ['thumb_path' => 'themes/{slug}.jpg']
+     * @param string $name  Nom du fichier, sans extension (slug du thème, suffixé lors d'un remplacement)
+     * @return array ['thumb_path' => 'themes/{name}.jpg']
      */
-    public function processThemeThumb(string $slug): array
+    public function processThemeThumb(string $name): array
     {
         $file = $_FILES['thumb'] ?? null;
 
@@ -102,9 +102,11 @@ class AdminImageService
         $thumb   = imagecreatetruecolor(self::THUMB_WIDTH, $thumbH);
         imagecopyresampled($thumb, $flat, 0, 0, 0, 0, self::THUMB_WIDTH, $thumbH, $w, $h);
 
-        imagejpeg($thumb, $themesDir . '/' . $slug . '.jpg', 85);
+        if (!imagejpeg($thumb, $themesDir . '/' . $name . '.jpg', 85)) {
+            Response::error('Impossible d\'enregistrer la miniature', null, 500);
+        }
 
-        return ['thumb_path' => 'themes/' . $slug . '.jpg'];
+        return ['thumb_path' => 'themes/' . $name . '.jpg'];
     }
 
     // -----------------------------------------------------------------------

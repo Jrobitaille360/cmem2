@@ -89,22 +89,27 @@ class AndroidDevice extends BaseModel
         $stmt->execute([$userId, $id]);
     }
 
-    public function saveBackup(int $id, string $json): void
+    /** Enregistre la sauvegarde et retourne sa date (heure de la base). */
+    public function saveBackup(int $id, string $json): string
     {
         $stmt = $this->getDb()->prepare(
             "UPDATE {$this->table} SET backup_json = ?, backup_saved_at = NOW() WHERE id = ?"
         );
         $stmt->execute([$json, $id]);
+
+        $stmt = $this->getDb()->prepare("SELECT backup_saved_at FROM {$this->table} WHERE id = ?");
+        $stmt->execute([$id]);
+        return (string) $stmt->fetchColumn();
     }
 
-    public function findLatestWithBackupByUser(int $userId, string $appId): ?array
+    public function findLatestWithBackupByUser(int $userId, string $appId, int $exceptId = 0): ?array
     {
         $stmt = $this->getDb()->prepare(
             "SELECT * FROM {$this->table}
-             WHERE user_id = ? AND app_id = ? AND backup_json IS NOT NULL
+             WHERE user_id = ? AND app_id = ? AND id <> ? AND backup_json IS NOT NULL
              ORDER BY backup_saved_at DESC LIMIT 1"
         );
-        $stmt->execute([$userId, $appId]);
+        $stmt->execute([$userId, $appId, $exceptId]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 }

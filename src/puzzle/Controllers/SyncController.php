@@ -6,6 +6,7 @@ use AuthGroups\Middleware\LoggingMiddleware;
 use Access\Services\AccessService;
 use AuthGroups\Models\AppUserSettings;
 use AuthGroups\Services\RateLimitService;
+use AuthGroups\Utils\DateHelper;
 use AuthGroups\Utils\Response;
 use WebDevice\Models\AndroidDevice;
 use WebDevice\Models\WebDevice;
@@ -48,11 +49,11 @@ class SyncController
         }
         RateLimitService::record($rateKey, 'puzzle_backup');
 
-        $this->getDeviceModel($device)->saveBackup((int) $device['id'], $backupJson);
+        $savedAt = $this->getDeviceModel($device)->saveBackup((int) $device['id'], $backupJson);
 
         LoggingMiddleware::logExit(200);
         Response::success('Sauvegarde enregistrée', [
-            'saved_at' => date('c'),
+            'saved_at' => DateHelper::toIso8601Local($savedAt),
         ]);
     }
 
@@ -60,6 +61,7 @@ class SyncController
     // POST /v2/puzzle/backup/claim  (device_token lié au compte propriétaire)
     //
     // Un pseudonyme est visible des partenaires de jeu : il n'autorise rien à lui seul.
+    // Rend la plus récente des sauvegardes des autres appareils du compte, Android ou web.
     // Même réponse que le pseudonyme soit inconnu ou à un autre compte (pas d'énumération).
     // -----------------------------------------------------------------------
 
@@ -95,15 +97,18 @@ class SyncController
             return;
         }
 
-        $androidModel = new AndroidDevice();
-        $webModel     = new WebDevice();
+        $isAndroid = ($device['_device_type'] ?? 'web') === 'android';
+        $deviceId  = (int) $device['id'];
+        $backups   = array_filter([
+            (new AndroidDevice())->findLatestWithBackupByUser($userId, $appId, $isAndroid ? $deviceId : 0),
+            (new WebDevice())->findLatestWithBackupByUser($userId, $appId, $isAndroid ? 0 : $deviceId),
+        ]);
+        usort($backups, fn($a, $b) => $b['backup_saved_at'] <=> $a['backup_saved_at']);
+        $owner = $backups[0] ?? null;
 
-        $owner = $androidModel->findLatestWithBackupByUser($ownerId, $appId)
-              ?? $webModel->findLatestWithBackupByUser($ownerId, $appId);
-
-        if ($owner === null || $owner['backup_json'] === null) {
+        if ($owner === null) {
             LoggingMiddleware::logExit(404);
-            Response::error('Aucune sauvegarde pour ce pseudonyme', ['code' => 'BACKUP_NOT_FOUND'], 404);
+            Response::error('Aucune sauvegarde sur un autre appareil du compte', ['code' => 'BACKUP_NOT_FOUND'], 404);
             return;
         }
 
@@ -140,7 +145,7 @@ class SyncController
         LoggingMiddleware::logExit(200);
         Response::success('Sauvegarde récupérée', [
             'backup'   => $backup,
-            'saved_at' => $savedAt ? date('c', strtotime($savedAt)) : null,
+            'saved_at' => DateHelper::toIso8601Local($savedAt),
         ]);
     }
 
