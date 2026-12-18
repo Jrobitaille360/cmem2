@@ -90,7 +90,16 @@ validations. La date de naissance du compte (`date_of_birth`) prime : `birthdate
 Sinon, `birthdate` est exigé, puis enregistré au compte si l'âge suffit. Une date refusée n'est pas
 enregistrée. Les personnages créés avant cette règle ne sont pas recontrôlés.
 
-Bonus raciaux appliqués côté serveur :
+Bonus de classe et de race appliqués côté serveur, en plus des six points libres. Ne pas les
+inclure dans `stat_distribution`. Les PV initiaux utilisent la CON bonifiée.
+
+| Classe | Bonus |
+| - | - |
+| `warrior` | `stat_for` +2, `stat_con` +2 |
+| `mage` | `stat_int` +2, `stat_sag` +2 |
+| `ranger` | `stat_dex` +2, `stat_sag` +1, `stat_for` +1 |
+| `cleric` | `stat_sag` +2, `stat_cha` +2 |
+| `rogue` | `stat_dex` +3, `stat_cha` +1 |
 
 | Race | Bonus |
 | --- | --- |
@@ -130,7 +139,8 @@ Notes :
 - Scaling : niveau du personnage lu en base (1 sans personnage), ± 2 au hasard, × 1,2 ou 1,3
   selon le biome, borné à 1–20. Un boss garde son niveau de base.
 - L'en-tête `X-Player-Level` est ignoré : ne plus l'envoyer.
-- `biome` détecté via Overpass OSM au spawn/respawn :
+- Un monstre tué réapparaît 2 h plus tard, au même endroit et avec le même biome.
+- `biome` choisi à la création du monstre, ou détecté via Overpass OSM s'il est omis :
   `forest` \| `peak` \| `water` \| `cemetery` \| `worship` \| `industrial` \| `urban` (défaut).
 
 Réponse `200` : tableau de monstres (`id`, `name`, `asset_key`, `level`, `lat`, `lng`,
@@ -164,6 +174,8 @@ Réponse `201` : `{ session_id, monster: {...}, player: {...} }`.
 | 409 `monster_dead` | Attendre le respawn |
 | 409 `session_already_active` | Session déjà ouverte — `data.session_id` retourné pour reconnexion |
 
+Un combat resté 30 minutes sans action est clos (`fled`, sans entrée au journal) au `start` suivant.
+
 ### POST /traque/combat/attack
 
 ```json
@@ -183,7 +195,10 @@ Réponse `200` :
   "damage_dealt": 9,
   "monster_hp_current": 75,
   "monster_dead": false,
-  "counter_attack": { "hit": true, "attack_roll": 14, "damage_dealt": 8, "player_hp_current": 24 },
+  "counter_attack": { "hit": true, "attack_roll": 14, "damage_dealt": 8, "player_hp_current": 22 },
+  "saving_throw": { "roll": 6, "modifier": 1, "total": 7, "dc": 12, "success": false },
+  "poison": { "damage": 2, "turns_left": 3 },
+  "player_hp_current": 22,
   "player_dead": false,
   "log": [ { "actor": "player", "action": "attack", "roll": 17, "result": 9, "text": "..." } ],
   "xp_earned": 0,
@@ -192,8 +207,18 @@ Réponse `200` :
 }
 ```
 
+- `monster_hp_current` part des PV annoncés par `start` et suit ce combat seulement.
+- Le monstre attaque avec `1d20 + floor(niveau / 2)` contre la CA du joueur.
+- `saving_throw` : `null` sauf si le monstre touche, que le joueur survit et que `special_attack`
+  n'est pas `none`. Jet `1d20` + modificateur de `save_stat` contre `save_dc`.
+- `poison` : `null` sans poison. Un jet raté pose 2 dégâts par tour pendant 3 tours ; les poisons se
+  cumulent. `damage` est subi au début de cette attaque, avant le jet du joueur ; `turns_left` est
+  la durée restante du plus long.
+
 Cas particuliers :
 
+- **Mort par poison** : `player_dead=true`, `hit=false`, `counter_attack=null`. L'attaque du joueur
+  n'a pas lieu.
 - **Victoire** (`monster_dead=true`) : `counter_attack=null`, `xp_earned > 0`,
   `new_achievements` tableau ou null, `new_level` int ou null.
 - **Défaite** (`player_dead=true`) : PV restaurés à 30 % de `hp_max`, session `status=defeat`.
@@ -212,7 +237,9 @@ Cas particuliers :
 ```
 
 Succès si `dex_roll + floor((stat_dex − 10) / 2) >= 10`.
-Échec : `fled=false` + `counter_attack` du monstre.
+Échec : `fled=false`, avec `counter_attack`, `saving_throw`, `poison`, `player_hp_current`,
+`player_dead` et `session_status` (`active`, ou `defeat` si le joueur tombe à 0 PV). Les poisons en
+cours n'agissent pas lors d'une fuite.
 
 ---
 
@@ -358,6 +385,9 @@ est refusé (`422 invalid_field`).
 | `spawn_hour_start`, `spawn_hour_end` | heures UTC 0 à 23, ensemble ou `null` toutes les deux |
 | `is_boss`, `is_alive` | booléens |
 
+À la création, un `biome` omis est détecté par Overpass OSM. Si le service ne répond pas :
+`503 biome_detection_failed`, à réessayer ou à créer en donnant `biome`.
+
 Pour retirer un monstre déjà combattu : `PUT { "is_alive": false }`. `is_alive: true` le remet en
 jeu avec tous ses points de vie. `hp_current` et `respawn_at` sont en lecture seule.
 
@@ -395,6 +425,7 @@ Le secteur est déclaratif : il ne donne aucun droit sur les monstres, réservé
 | `invalid_birthdate` | 422 | Création de personnage — date mal formée, inexistante ou future |
 | `invalid_field` | 422 | Administration et secteur MJ — champ inconnu, absent ou hors bornes |
 | `gm_suspended` | 403 | Maître de Jeu suspendu qui modifie son secteur |
+| `biome_detection_failed` | 503 | Création d'un monstre sans `biome`, Overpass indisponible |
 | `monster_in_use` | 409 | Suppression d'un monstre déjà combattu |
 | `gps_consent_required` | 422 | Création personnage sans consentement GPS |
 | `invalid_stat_distribution` | 422 | Somme des deltas ≠ 6 ou stat hors 10–18 |

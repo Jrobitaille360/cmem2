@@ -8,6 +8,10 @@ use Traque\Models\Player;
 
 class CombatService
 {
+    /** Poison posé par une attaque spéciale quand le jet de sauvegarde échoue */
+    private const POISON_DAMAGE = 2;
+    private const POISON_TURNS  = 3;
+
     private Monster       $monsterModel;
     private CombatSession $sessionModel;
     private Player        $playerModel;
@@ -27,6 +31,9 @@ class CombatService
 
     public function start(int $playerId, int $monsterId): array
     {
+        $this->monsterModel->reviveDue();
+        $this->sessionModel->expireStale($playerId);
+
         $monster = $this->monsterModel->findById($monsterId);
         if (!$monster) {
             return ['error' => 'not_found', 'code' => 404];
@@ -95,6 +102,39 @@ class CombatService
         $turn          = (int) $session['turn'];
         $monsterLevel  = (int) $session['monster_level'];
         $log           = [];
+        $monsterHp     = (int) ($session['monster_hp_current'] ?? $session['monster_hp_start']);
+
+        // --- Poison, avant le jet du joueur ---
+        $poisons      = json_decode($session['poisons'] ?? '[]', true) ?: [];
+        $poisonDamage = count($poisons) * self::POISON_DAMAGE;
+        if ($poisons) {
+            $poisons = array_values(array_filter(array_map(fn($left) => $left - 1, $poisons)));
+            $player['hp_current'] = max(0, (int) $player['hp_current'] - $poisonDamage);
+            $this->sessionModel->updateState($sessionId, $monsterHp, $poisons);
+            $log[] = $this->log($sessionId, $turn, 'monster', 'damage', null, null, $poisonDamage, "Le poison vous inflige {$poisonDamage} dégâts.");
+
+            if ($player['hp_current'] === 0) {
+                $restoredHp = $this->defeat($player, $session, $monster);
+                $log[] = $this->log($sessionId, $turn, 'monster', 'defeat', null, null, null, 'Vous succombez au poison !');
+
+                return [
+                    'hit'                => false,
+                    'damage_dealt'       => 0,
+                    'monster_hp_current' => $monsterHp,
+                    'monster_dead'       => false,
+                    'counter_attack'     => null,
+                    'saving_throw'       => null,
+                    'poison'             => ['damage' => $poisonDamage, 'turns_left' => 0],
+                    'player_hp_current'  => $restoredHp,
+                    'player_dead'        => true,
+                    'log'                => $log,
+                    'xp_earned'          => 0,
+                    'new_achievements'   => null,
+                    'new_level'          => null,
+                ];
+            }
+            $this->playerModel->updateHp($playerId, $player['hp_current']);
+        }
 
         // --- Player attacks monster ---
         $monsterAc  = $this->scaledAc($monster, $monsterLevel);
@@ -102,31 +142,22 @@ class CombatService
         $hit         = ($totalAttack >= $monsterAc);
         $damageDealt = $hit ? max(0, $damageRoll) : 0;
 
-        $monsterHpCurrent = (int) $monster['hp_current'] - $damageDealt;
-        $monsterHpCurrent = max(0, $monsterHpCurrent);
+        $monsterHpCurrent = max(0, $monsterHp - $damageDealt);
 
-        $action = $hit ? 'attack' : 'miss';
-        $log[]  = [
-            'actor'  => 'player',
-            'action' => $action,
-            'roll'   => $attackRoll,
-            'result' => $damageDealt,
-            'text'   => $hit
-                ? "Vous touchez {$monster['name']} pour {$damageDealt} dégâts."
-                : "Vous ratez {$monster['name']}.",
-        ];
-
-        $this->sessionModel->addLog($sessionId, $turn, 'player', $action, $attackRoll, $statMod, $damageDealt, end($log)['text']);
+        $log[] = $this->log($sessionId, $turn, 'player', $hit ? 'attack' : 'miss', $attackRoll, $statMod, $damageDealt, $hit
+            ? "Vous touchez {$monster['name']} pour {$damageDealt} dégâts."
+            : "Vous ratez {$monster['name']}.");
 
         $monsterDead      = ($monsterHpCurrent <= 0);
         $counterAttack    = null;
+        $savingThrow      = null;
         $playerDead       = false;
+        $playerHpCurrent  = (int) $player['hp_current'];
         $xpEarned         = 0;
         $newAchievements  = [];
         $newLevel         = null;
 
         if ($monsterDead) {
-            $this->monsterModel->updateHp((int) $monster['id'], 0);
             $this->monsterModel->markDead((int) $monster['id']);
             $this->sessionModel->updateStatus($sessionId, 'victory');
 
@@ -151,6 +182,7 @@ class CombatService
             $lvResult = $this->playerModel->levelUp($playerId);
             if (isset($lvResult['new_level'])) {
                 $newLevel = $lvResult['new_level'];
+                $playerHpCurrent += $lvResult['hp_gained'];
                 $newAchievements = array_merge(
                     $newAchievements,
                     $this->achievementService->checkAfterVictory($playerId, (int) $monster['id'], $newLevel)
@@ -159,59 +191,20 @@ class CombatService
 
             $this->sessionModel->addLog($sessionId, $turn, 'monster', 'victory', null, null, null, "{$monster['name']} est vaincu !");
         } else {
-            $this->monsterModel->updateHp((int) $monster['id'], $monsterHpCurrent);
-
-            // --- Monster counter-attacks ---
-            $monsterAttackMod  = (int) floor(($monsterLevel - 10) / 2);
-            $monsterRoll       = random_int(1, 20);
-            $monsterTotal      = $monsterRoll + $monsterAttackMod;
-            $playerAc          = $this->playerAc($player);
-            $monsterHit        = ($monsterTotal >= $playerAc);
-            $monsterDamage     = 0;
-
-            if ($monsterHit) {
-                $monsterDamage = $this->rollDice($monster['damage_dice']);
-            }
-
-            $playerHpCurrent = (int) $player['hp_current'] - $monsterDamage;
-            $playerHpCurrent = max(0, $playerHpCurrent);
-
-            $mAction = $monsterHit ? 'attack' : 'miss';
-            $mText   = $monsterHit
-                ? "{$monster['name']} vous attaque pour {$monsterDamage} dégâts."
-                : "{$monster['name']} vous rate.";
-
-            $log[] = [
-                'actor'  => 'monster',
-                'action' => $mAction,
-                'roll'   => $monsterRoll,
-                'result' => $monsterDamage,
-                'text'   => $mText,
-            ];
-            $this->sessionModel->addLog($sessionId, $turn, 'monster', $mAction, $monsterRoll, $monsterAttackMod, $monsterDamage, $mText);
-
-            $counterAttack = [
-                'hit'              => $monsterHit,
-                'attack_roll'      => $monsterRoll,
-                'damage_dealt'     => $monsterDamage,
-                'player_hp_current' => max(0, $playerHpCurrent),
-            ];
-
-            $playerDead = ($playerHpCurrent <= 0);
-            if ($playerDead) {
-                $restoredHp = max(1, (int) round($player['hp_max'] * 0.30));
-                $this->playerModel->updateHp($playerId, $restoredHp);
-                $this->sessionModel->updateStatus($sessionId, 'defeat');
-                $this->sessionModel->addJournalEntry(
-                    $playerId, $sessionId, (int) $monster['id'],
-                    $monster['name'], $monsterLevel, 'defeat', 0
-                );
-                $counterAttack['player_hp_current'] = $restoredHp;
-            } else {
-                $this->playerModel->updateHp($playerId, $playerHpCurrent);
+            $result          = $this->monsterAttack($player, $session, $monster, $log);
+            $counterAttack   = $result['counter_attack'];
+            $savingThrow     = $result['saving_throw'];
+            $playerDead      = $result['player_dead'];
+            $playerHpCurrent = $counterAttack['player_hp_current'];
+            if ($result['poisoned']) {
+                $poisons[] = self::POISON_TURNS;
             }
         }
 
+        if ($monsterDead || $playerDead) {
+            $poisons = [];
+        }
+        $this->sessionModel->updateState($sessionId, $monsterHpCurrent, $poisons);
         $this->sessionModel->incrementTurn($sessionId);
 
         return [
@@ -220,6 +213,9 @@ class CombatService
             'monster_hp_current' => $monsterHpCurrent,
             'monster_dead'      => $monsterDead,
             'counter_attack'    => $counterAttack,
+            'saving_throw'      => $savingThrow,
+            'poison'            => $this->poisonState($poisonDamage, $poisons),
+            'player_hp_current' => $playerHpCurrent,
             'player_dead'       => $playerDead,
             'log'               => $log,
             'xp_earned'         => $xpEarned,
@@ -261,36 +257,129 @@ class CombatService
             return ['fled' => true, 'session_status' => 'fled', 'log' => 'Vous prenez la fuite avec succès.'];
         }
 
-        // Fuite échouée — monstre contre-attaque
-        $monsterLevel     = (int) $session['monster_level'];
-        $monsterAttackMod = (int) floor(($monsterLevel - 10) / 2);
-        $monsterRoll      = random_int(1, 20);
-        $monsterTotal     = $monsterRoll + $monsterAttackMod;
-        $playerAc         = $this->playerAc($player);
-        $monsterHit       = ($monsterTotal >= $playerAc);
-        $monsterDamage    = $monsterHit ? $this->rollDice($monster['damage_dice']) : 0;
-
-        $playerHpCurrent = max(0, (int) $player['hp_current'] - $monsterDamage);
-        $this->playerModel->updateHp($playerId, $playerHpCurrent);
-
-        $this->sessionModel->addLog($sessionId, $turn, 'player', 'flee', $dexRoll, $dexMod, null, 'La fuite échoue.');
+        // Fuite échouée — monstre contre-attaque. Le poison en cours n'agit pas, mais un nouveau peut s'ajouter.
+        $this->log($sessionId, $turn, 'player', 'flee', $dexRoll, $dexMod, null, 'La fuite échoue.');
+        $entries = [];
+        $result  = $this->monsterAttack($player, $session, $monster, $entries);
+        $poisons = json_decode($session['poisons'] ?? '[]', true) ?: [];
+        if ($result['poisoned']) {
+            $poisons[] = self::POISON_TURNS;
+        }
+        $this->sessionModel->updateState(
+            $sessionId,
+            (int) ($session['monster_hp_current'] ?? $session['monster_hp_start']),
+            $poisons
+        );
         $this->sessionModel->incrementTurn($sessionId);
 
         return [
-            'fled'           => false,
-            'counter_attack' => [
-                'hit'              => $monsterHit,
-                'attack_roll'      => $monsterRoll,
-                'damage_dealt'     => $monsterDamage,
-                'player_hp_current' => $playerHpCurrent,
-            ],
-            'log' => "La fuite échoue. {$monster['name']} vous attaque.",
+            'fled'              => false,
+            'session_status'    => $result['player_dead'] ? 'defeat' : 'active',
+            'counter_attack'    => $result['counter_attack'],
+            'saving_throw'      => $result['saving_throw'],
+            'poison'            => $this->poisonState(0, $result['player_dead'] ? [] : $poisons),
+            'player_hp_current' => $result['counter_attack']['player_hp_current'],
+            'player_dead'       => $result['player_dead'],
+            'log'               => "La fuite échoue. {$monster['name']} vous attaque.",
         ];
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * Riposte du monstre, commune à l'attaque et à la fuite ratée : dégâts, jet de
+     * sauvegarde contre une attaque spéciale, défaite à 0 PV.
+     *
+     * @return array{counter_attack: array, saving_throw: ?array, poisoned: bool, player_dead: bool}
+     */
+    private function monsterAttack(array $player, array $session, array $monster, array &$log): array
+    {
+        $sessionId = (int) $session['id'];
+        $turn      = (int) $session['turn'];
+        $modifier  = intdiv((int) $session['monster_level'], 2);
+        $roll      = random_int(1, 20);
+        $hit       = $roll + $modifier >= $this->playerAc($player);
+        $damage    = $hit ? $this->rollDice($monster['damage_dice']) : 0;
+        $hp        = max(0, (int) $player['hp_current'] - $damage);
+
+        $log[] = $this->log($sessionId, $turn, 'monster', $hit ? 'attack' : 'miss', $roll, $modifier, $damage, $hit
+            ? "{$monster['name']} vous attaque pour {$damage} dégâts."
+            : "{$monster['name']} vous rate.");
+
+        $savingThrow = null;
+        if ($hp === 0) {
+            $hp   = $this->defeat($player, $session, $monster);
+            $dead = true;
+        } else {
+            $dead = false;
+            $this->playerModel->updateHp((int) $player['player_id'], $hp);
+            if ($hit && $monster['special_attack'] !== 'none') {
+                $savingThrow = $this->savingThrow($player, $monster);
+                $log[] = $this->log($sessionId, $turn, 'player', 'save', $savingThrow['roll'], $savingThrow['modifier'], $savingThrow['total'], $savingThrow['success']
+                    ? 'Jet de sauvegarde réussi.'
+                    : 'Jet de sauvegarde raté : vous êtes empoisonné.');
+            }
+        }
+
+        return [
+            'counter_attack' => [
+                'hit'               => $hit,
+                'attack_roll'       => $roll,
+                'damage_dealt'      => $damage,
+                'player_hp_current' => $hp,
+            ],
+            'saving_throw' => $savingThrow,
+            'poisoned'     => $savingThrow !== null && !$savingThrow['success'],
+            'player_dead'  => $dead,
+        ];
+    }
+
+    private function savingThrow(array $player, array $monster): array
+    {
+        $stat     = $monster['save_stat'] === 'sag' ? 'stat_sag' : 'stat_con';
+        $roll     = random_int(1, 20);
+        $modifier = (int) floor(((int) $player[$stat] - 10) / 2);
+        $dc       = (int) $monster['save_dc'];
+
+        return [
+            'roll'     => $roll,
+            'modifier' => $modifier,
+            'total'    => $roll + $modifier,
+            'dc'       => $dc,
+            'success'  => $roll + $modifier >= $dc,
+        ];
+    }
+
+    /** Clôt le combat sur une défaite et ranime le joueur à 30 % ; retourne ses PV. */
+    private function defeat(array $player, array $session, array $monster): int
+    {
+        $playerId   = (int) $player['player_id'];
+        $restoredHp = max(1, (int) round($player['hp_max'] * 0.30));
+        $this->playerModel->updateHp($playerId, $restoredHp);
+        $this->sessionModel->updateStatus((int) $session['id'], 'defeat');
+        $this->sessionModel->addJournalEntry(
+            $playerId, (int) $session['id'], (int) $monster['id'],
+            $monster['name'], (int) $session['monster_level'], 'defeat', 0
+        );
+
+        return $restoredHp;
+    }
+
+    /** @param int[] $poisons tours restants de chaque poison actif */
+    private function poisonState(int $damage, array $poisons): ?array
+    {
+        return $damage || $poisons ? ['damage' => $damage, 'turns_left' => $poisons ? max($poisons) : 0] : null;
+    }
+
+    /** Enregistre une ligne de journal de combat et la retourne au format de la réponse. */
+    private function log(int $sessionId, int $turn, string $actor, string $action, ?int $roll, ?int $modifier, ?int $result, string $text): array
+    {
+        $this->sessionModel->addLog($sessionId, $turn, $actor, $action, $roll, $modifier, $result, $text);
+
+        return ['actor' => $actor, 'action' => $action, 'roll' => $roll, 'result' => $result, 'text' => $text];
+    }
 
     private function playerAc(array $player): int
     {
@@ -316,13 +405,13 @@ class CombatService
      */
     private function rollDice(string $expr): int
     {
-        if (!preg_match('/^(\d+)d(\d+)(?:\+(\d+))?$/', strtolower(trim($expr)), $m)) {
+        if (!preg_match('/^(\d+)d(\d+)([+-]\d+)?$/D', strtolower(trim($expr)), $m)) {
             return 1;
         }
         $total = (int) ($m[3] ?? 0);
         for ($i = 0; $i < (int) $m[1]; $i++) {
             $total += random_int(1, (int) $m[2]);
         }
-        return max(0, $total);
+        return max(1, $total);
     }
 }

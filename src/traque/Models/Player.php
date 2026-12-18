@@ -41,6 +41,15 @@ class Player
         'rogue'   => 6,
     ];
 
+    /** Bonus de classe ajoutés aux caractéristiques à la création */
+    public const CLASS_BONUSES = [
+        'warrior' => ['stat_for' => 2, 'stat_con' => 2],
+        'mage'    => ['stat_int' => 2, 'stat_sag' => 2],
+        'ranger'  => ['stat_dex' => 2, 'stat_sag' => 1, 'stat_for' => 1],
+        'cleric'  => ['stat_sag' => 2, 'stat_cha' => 2],
+        'rogue'   => ['stat_dex' => 3, 'stat_cha' => 1],
+    ];
+
     public function __construct()
     {
         $this->db = \Database::getInstance()->getConnection();
@@ -103,7 +112,7 @@ class Player
         if (!$player) return ['error' => 'player_not_found', 'code' => 404];
 
         if (!empty($player['rest_available_at'])) {
-            $until = strtotime($player['rest_available_at']);
+            $until = self::timestamp($player['rest_available_at']);
             if ($until > time()) {
                 return [
                     'error'             => 'rest_cooldown',
@@ -320,6 +329,12 @@ class Player
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Horodatage d'un DATETIME écrit par NOW(), dans le fuseau de la session MySQL */
+    public static function timestamp(string $dbDate): int
+    {
+        return strtotime($dbDate . ' ' . ($_ENV['DB_TIMEZONE'] ?? '+00:00'));
     }
 
     public static function xpNextLevel(int $level): int

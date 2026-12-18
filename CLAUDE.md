@@ -119,6 +119,7 @@ php private/tests/test_traque_rest.php
 php private/tests/test_traque_roles.php
 php private/tests/test_traque_admin.php
 php private/tests/test_traque_gm.php
+php private/tests/test_traque_combat.php
 php private/tests/test_users.php
 php private/tests/test_user_export.php
 php private/tests/test_user_e2e_key.php

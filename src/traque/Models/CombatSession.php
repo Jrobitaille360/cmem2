@@ -56,6 +56,31 @@ class CombatSession
         return $stmt->execute([':s' => $status, ':id' => $id]);
     }
 
+    /** @param int[] $poisons tours restants de chaque poison actif */
+    public function updateState(int $id, int $monsterHp, array $poisons): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE traque_combat_sessions SET monster_hp_current = :hp, poisons = :poisons WHERE id = :id'
+        );
+        $stmt->execute([':hp' => $monsterHp, ':poisons' => $poisons ? json_encode($poisons) : null, ':id' => $id]);
+    }
+
+    /** Clôt les combats du joueur restés 30 minutes sans action, sans entrée au journal. */
+    public function expireStale(int $playerId): void
+    {
+        $stmt = $this->db->prepare("
+            UPDATE traque_combat_sessions s
+               SET s.status = 'fled', s.ended_at = NOW()
+             WHERE s.player_id = :pid AND s.status = 'active'
+               AND s.started_at < NOW() - INTERVAL 30 MINUTE
+               AND NOT EXISTS (
+                   SELECT 1 FROM traque_combat_log l
+                    WHERE l.session_id = s.id AND l.created_at >= NOW() - INTERVAL 30 MINUTE
+               )
+        ");
+        $stmt->execute([':pid' => $playerId]);
+    }
+
     public function incrementTurn(int $id): bool
     {
         $stmt = $this->db->prepare('UPDATE traque_combat_sessions SET turn = turn + 1 WHERE id = :id');

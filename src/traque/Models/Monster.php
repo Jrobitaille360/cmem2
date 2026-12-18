@@ -3,7 +3,6 @@
 namespace Traque\Models;
 
 use PDO;
-use Traque\Services\OverpassService;
 
 class Monster
 {
@@ -86,31 +85,16 @@ class Monster
     }
 
     /**
-     * Remet le monstre vivant (utilisé par cron de respawn).
-     * Re-détecte le biome OSM et le persiste.
+     * Ranime les monstres dont l'heure de réapparition est passée. Le monstre ne bouge pas :
+     * il garde son biome. Un monstre retiré par un admin n'a pas de respawn_at et reste mort.
      */
-    public function respawn(int $id): bool
+    public function reviveDue(): void
     {
-        $monster = $this->findById($id);
-        $biome   = $monster
-            ? OverpassService::detect((float) $monster['lat'], (float) $monster['lng'])
-            : 'urban';
-
-        $stmt = $this->db->prepare("
+        $this->db->exec('
             UPDATE monsters
-            SET is_alive = 1, hp_current = hp_max, respawn_at = NULL, biome = :biome
-            WHERE id = :id
-        ");
-        return $stmt->execute([':biome' => $biome, ':id' => $id]);
-    }
-
-    /**
-     * Met à jour hp_current du monstre.
-     */
-    public function updateHp(int $id, int $hpCurrent): bool
-    {
-        $stmt = $this->db->prepare('UPDATE monsters SET hp_current = :hp WHERE id = :id');
-        return $stmt->execute([':hp' => max(0, $hpCurrent), ':id' => $id]);
+            SET is_alive = 1, hp_current = hp_max, respawn_at = NULL
+            WHERE is_alive = 0 AND respawn_at <= NOW()
+        ');
     }
 
     /**

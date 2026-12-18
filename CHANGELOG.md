@@ -13,6 +13,24 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 - Traque, Maîtres de Jeu (directive traque #915) : `GET /traque/gm/me` et `PUT /traque/gm/sector` (rôle `gm`), `GET /traque/admin/gm/list` et `PUT /traque/admin/gm/{user_id}/status` (rôle `traque_admin`). Un MJ suspendu lit son profil mais ne modifie plus son secteur (`403 gm_suspended`).
 - Migration `20261218_game_masters.sql` : table `game_masters`, à appliquer avant le déploiement.
+- Traque, combat (directive traque #918) : les attaques spéciales agissent. Jet de sauvegarde, puis poison de 2 dégâts par tour pendant 3 tours, cumulable. Nouveaux champs `saving_throw`, `poison` et `player_hp_current` dans `attack` et `flee`, `player_dead` et `session_status` dans une fuite ratée.
+- Traque : `POST /traque/admin/monsters` sans `biome` le détecte par Overpass OSM ; `503 biome_detection_failed` si le service ne répond pas (directive traque #920).
+- Migration `20261218_traque_combat.sql` : PV du monstre et poisons par combat, bonus de classe des personnages existants, accents des succès. À appliquer en utf8mb4 avant le déploiement.
+
+### Modifié
+
+- Traque : bonus de classe ajoutés aux caractéristiques à la création, en plus du bonus de race ; personnages existants mis à niveau par la migration (#918).
+- Traque : le monstre attaque avec `floor(niveau / 2)` au lieu de `floor((niveau - 10) / 2)`, donc touche plus souvent (#918).
+
+### Corrigé
+
+- Traque : les PV du monstre sont les mêmes entre `combat/start` et `combat/attack`, et propres à chaque combat (directive traque #923).
+- Traque : le repos redevient disponible après 30 min ou 4 h ; un décalage de fuseau ajoutait 5 h (#923).
+- Traque : une fuite ratée qui met le joueur à 0 PV est une défaite et clôt le combat (#923).
+- Traque : un combat resté 30 minutes sans action ne bloque plus les suivants (#923).
+- Traque : accents des succès (#923).
+- Traque : un monstre tué réapparaît après 2 h, avec son biome. Rien ne le ranimait (#920).
+- Traque : les requêtes à Overpass portent un `User-Agent` (elles étaient refusées, 406) et un échec est journalisé au lieu de donner le biome `urban` (#920).
 
 ---
 

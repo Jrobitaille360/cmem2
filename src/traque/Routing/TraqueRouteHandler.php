@@ -13,6 +13,7 @@ use Traque\Services\CombatService;
 use Traque\Services\AchievementService;
 use Traque\Services\AdminService;
 use Traque\Services\GmService;
+use Traque\Services\OverpassService;
 use Traque\Helpers\TraqueAuth;
 
 /**
@@ -327,6 +328,14 @@ class TraqueRouteHandler extends BaseRouteHandler
                 Response::error($valid['error']['message'], ['error' => $valid['error']['error']], 422);
                 return;
             }
+            if ($creating && !isset($valid['fields']['biome'])) {
+                $biome = OverpassService::detect((float) $valid['fields']['lat'], (float) $valid['fields']['lng']);
+                if ($biome === null) {
+                    Response::error('Biome indétectable pour le moment : réessayer ou fournir biome', ['error' => 'biome_detection_failed'], 503);
+                    return;
+                }
+                $valid['fields']['biome'] = $biome;
+            }
             if ($creating) {
                 $id = $service->createMonster($valid['fields']);
             } else {
@@ -445,6 +454,7 @@ class TraqueRouteHandler extends BaseRouteHandler
         $hourUtc = (int) gmdate('G');
 
         $model    = new Monster();
+        $model->reviveDue();
         $monsters = $model->findNearby($lat, $lng, $radius, $hourUtc);
 
         $result = [];
@@ -659,6 +669,10 @@ class TraqueRouteHandler extends BaseRouteHandler
         if ($race === 'elf')      $dist['stat_dex'] += 1;
         if ($race === 'dwarf')    $dist['stat_con'] += 1;
         if ($race === 'half_orc') $dist['stat_for'] += 1;
+
+        foreach (Player::CLASS_BONUSES[$class] as $stat => $bonus) {
+            $dist[$stat] += $bonus;
+        }
 
         $skillPoints = ($race === 'human') ? 1 : 0;
         $hpMax       = Player::rollInitialHp($class, $dist['stat_con']);
@@ -941,7 +955,7 @@ class TraqueRouteHandler extends BaseRouteHandler
         $xpNext     = Player::xpNextLevel($level);
 
         $restAt = !empty($p['rest_available_at'])
-            ? gmdate('Y-m-d\TH:i:s\Z', strtotime($p['rest_available_at']))
+            ? gmdate('Y-m-d\TH:i:s\Z', Player::timestamp($p['rest_available_at']))
             : null;
 
         return [

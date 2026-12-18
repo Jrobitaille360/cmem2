@@ -2,20 +2,27 @@
 
 namespace Traque\Services;
 
+use AuthGroups\Services\LogService;
+
 class OverpassService
 {
     private const RADIUS_M  = 100;
     private const TIMEOUT   = 5;
     private const ENDPOINT  = 'https://overpass-api.de/api/interpreter';
 
-    /** Détecte le biome OSM dominant dans un rayon de 100 m autour de (lat, lng). */
-    public static function detect(float $lat, float $lng): string
+    /** overpass-api.de répond 406 à une requête sans User-Agent identifiable */
+    private const USER_AGENT = 'cmem2-api (+https://journauxdebord.com)';
+
+    /**
+     * Détecte le biome OSM dominant dans un rayon de 100 m autour de (lat, lng).
+     *
+     * @return string|null null si Overpass est indisponible : ne pas confondre avec 'urban'
+     */
+    public static function detect(float $lat, float $lng, string $endpoint = self::ENDPOINT): ?string
     {
-        $response = self::query(self::buildQuery($lat, $lng));
-        if ($response === null) {
-            return 'urban';
-        }
-        return self::parse($response);
+        $response = self::query(self::buildQuery($lat, $lng), $endpoint);
+
+        return $response === null ? null : self::parse($response);
     }
 
     private static function buildQuery(float $lat, float $lng): string
@@ -40,24 +47,28 @@ class OverpassService
 out tags;";
     }
 
-    private static function query(string $query): ?array
+    private static function query(string $query, string $endpoint): ?array
     {
-        $ch = curl_init(self::ENDPOINT);
+        $ch = curl_init($endpoint);
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => 'data=' . urlencode($query),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => self::TIMEOUT + 2,
+            CURLOPT_USERAGENT      => self::USER_AGENT,
         ]);
         $body = curl_exec($ch);
-        $err  = curl_errno($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
         curl_close($ch);
 
-        if ($err || !$body) {
+        $data = $code === 200 ? json_decode((string) $body, true) : null;
+        if (!isset($data['elements'])) {
+            LogService::warning('Overpass : détection de biome impossible', ['http' => $code, 'curl' => $err]);
             return null;
         }
-        $data = json_decode($body, true);
-        return is_array($data) ? $data : null;
+
+        return $data;
     }
 
     private static function parse(array $data): string
