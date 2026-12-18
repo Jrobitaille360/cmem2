@@ -12,7 +12,7 @@ use Traque\Helpers\TraqueAuth;
  */
 class AdminService
 {
-    private const BIOMES    = ['forest', 'peak', 'water', 'cemetery', 'worship', 'industrial', 'urban'];
+    public const BIOMES    = ['forest', 'peak', 'water', 'cemetery', 'worship', 'industrial', 'urban'];
     private const BEHAVIORS = ['static', 'patrol', 'roam', 'elusive'];
 
     /** Champs entiers d'un monstre : [min, max, null permis] */
@@ -140,6 +140,38 @@ class AdminService
             'combat_count' => (int) $player['combat_count'],
             'created_at'   => $player['created_at'],
         ];
+    }
+
+    // =========================================================================
+    // MAÎTRES DE JEU
+    // =========================================================================
+
+    /** MJ dont le rôle est actif, suspendus compris */
+    public function listGms(string $q, int $page, int $perPage): array
+    {
+        $from = "FROM traque_roles r
+                 JOIN users u ON u.id = r.user_id AND u.deleted_at IS NULL
+                 LEFT JOIN game_masters gm ON gm.user_id = r.user_id
+                 LEFT JOIN traque_players tp ON tp.player_id = r.user_id
+                 WHERE r.role = 'gm' AND r.revoked_at IS NULL";
+        $params = [];
+        if ($q !== '') {
+            $from  .= ' AND (u.email LIKE :q1 OR tp.character_name LIKE :q2 OR gm.sector_name LIKE :q3)';
+            $params = [':q1' => self::like($q), ':q2' => self::like($q), ':q3' => self::like($q)];
+        }
+        [$total, $rows] = $this->paginate(
+            "r.user_id, u.email, tp.character_name, COALESCE(gm.status, 'active') AS status, gm.sector_name, r.granted_at",
+            $from,
+            'r.granted_at DESC, r.id DESC',
+            $params,
+            $page,
+            $perPage
+        );
+        foreach ($rows as &$row) {
+            $row['user_id'] = (int) $row['user_id'];
+        }
+
+        return ['gms' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
     }
 
     // =========================================================================

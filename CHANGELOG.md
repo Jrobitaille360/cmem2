@@ -9,6 +9,11 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Traque, Maîtres de Jeu (directive traque #915) : `GET /traque/gm/me` et `PUT /traque/gm/sector` (rôle `gm`), `GET /traque/admin/gm/list` et `PUT /traque/admin/gm/{user_id}/status` (rôle `traque_admin`). Un MJ suspendu lit son profil mais ne modifie plus son secteur (`403 gm_suspended`).
+- Migration `20261218_game_masters.sql` : table `game_masters`, à appliquer avant le déploiement.
+
 ---
 
 ## [2.42.0] — 2026-12-18

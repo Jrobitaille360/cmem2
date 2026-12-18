@@ -363,6 +363,29 @@ jeu avec tous ses points de vie. `hp_current` et `respawn_at` sont en lecture se
 
 ---
 
+## Maîtres de Jeu
+
+Le rôle `gm` s'accorde et se révoque par `/traque/admin/roles/*`. Le profil porte en plus un
+statut : un MJ `suspended` garde son rôle et lit son profil, mais ne peut plus agir. La suspension
+survit à une révocation suivie d'un nouvel accord.
+
+| Route | Rôle | Effet |
+| - | - | - |
+| `GET /traque/gm/me` | `gm` | Profil : `user_id`, `status`, `sector_name`, `sector_lore`, `sector_polygon`, `sector_biome` |
+| `PUT /traque/gm/sector` | `gm` | Modifie les seuls champs `sector_*` envoyés, `null` efface ; renvoie le profil |
+| `GET /traque/admin/gm/list` | `traque_admin` | Liste `gms` paginée ; `q` cherche dans le courriel, le personnage et le secteur |
+| `PUT /traque/admin/gm/{user_id}/status` | `traque_admin` | `{ "status": "active" }` ou `"suspended"` ; `404` si le compte n'est pas MJ |
+
+Un MJ qui n'a rien renseigné est `active`, avec des champs `sector_*` à `null`.
+
+- `sector_polygon` : GeoJSON `Polygon`, positions `[lng, lat]`, anneaux fermés d'au moins 4 points,
+  1000 points au plus.
+- `sector_biome` : mêmes valeurs que le `biome` d'un monstre. `sector_name` : 100 caractères max.
+
+Le secteur est déclaratif : il ne donne aucun droit sur les monstres, réservés à `traque_admin`.
+
+---
+
 ## Codes d'erreur
 
 | Code machine | HTTP | Contexte |
@@ -370,7 +393,8 @@ jeu avec tous ses points de vie. `hp_current` et `respawn_at` sont en lecture se
 | `age_restriction` | 422 | Inscription ou création de personnage — moins de 16 ans |
 | `birthdate_required` | 422 | Création de personnage — date de naissance inconnue |
 | `invalid_birthdate` | 422 | Création de personnage — date mal formée, inexistante ou future |
-| `invalid_field` | 422 | Administration — champ inconnu, absent ou hors bornes |
+| `invalid_field` | 422 | Administration et secteur MJ — champ inconnu, absent ou hors bornes |
+| `gm_suspended` | 403 | Maître de Jeu suspendu qui modifie son secteur |
 | `monster_in_use` | 409 | Suppression d'un monstre déjà combattu |
 | `gps_consent_required` | 422 | Création personnage sans consentement GPS |
 | `invalid_stat_distribution` | 422 | Somme des deltas ≠ 6 ou stat hors 10–18 |

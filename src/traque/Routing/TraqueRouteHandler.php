@@ -12,6 +12,7 @@ use Traque\Models\Player;
 use Traque\Services\CombatService;
 use Traque\Services\AchievementService;
 use Traque\Services\AdminService;
+use Traque\Services\GmService;
 use Traque\Helpers\TraqueAuth;
 
 /**
@@ -21,7 +22,7 @@ use Traque\Helpers\TraqueAuth;
  *
  * Segments :
  *   [0] traque
- *   [1] monsters | combat | players | leaderboard | roles | admin
+ *   [1] monsters | combat | players | leaderboard | roles | gm | admin
  *   [2] nearby | {id} | start | attack | flee | me | create | ''
  *   [3] respawn | journal | achievements | levelup | settings | push-token | bestiary
  */
@@ -141,6 +142,26 @@ class TraqueRouteHandler extends BaseRouteHandler
             // /traque/admin/monsters[/{id}]
             ($s1 === 'admin' && $s2 === 'monsters' && !isset($segments[4])) =>
                 $this->adminMonsters($user, $method, $s3),
+
+            // GET /traque/admin/gm/list
+            ($s1 === 'admin' && $s2 === 'gm' && $s3 === 'list' && !isset($segments[4]) && $method === 'GET') =>
+                $this->adminGmList($user),
+
+            // PUT /traque/admin/gm/{user_id}/status
+            ($s1 === 'admin' && $s2 === 'gm' && ($segments[4] ?? '') === 'status' && $method === 'PUT') =>
+                $this->adminGmStatus($user, $s3),
+
+            // ---------------------------------------------------------------
+            // MAÎTRE DE JEU (gm requis)
+            // ---------------------------------------------------------------
+
+            // GET /traque/gm/me
+            ($s1 === 'gm' && $s2 === 'me' && $s3 === '' && $method === 'GET') =>
+                $this->gmMe($user),
+
+            // PUT /traque/gm/sector
+            ($s1 === 'gm' && $s2 === 'sector' && $s3 === '' && $method === 'PUT') =>
+                $this->gmSector($user),
 
             // GET /traque/roles/me
             ($s1 === 'roles' && $s2 === 'me' && $s3 === '' && $method === 'GET') =>
@@ -318,6 +339,70 @@ class TraqueRouteHandler extends BaseRouteHandler
         }
 
         Response::success('admin_monster', AdminService::formatMonster($monster), $creating ? 201 : 200);
+    }
+
+    /** GET /traque/admin/gm/list */
+    private function adminGmList(array $user): void
+    {
+        if (!TraqueAuth::requireRole((int) $user['user_id'], 'traque_admin')) {
+            return;
+        }
+        Response::success('admin_gms', (new AdminService())->listGms(...$this->listParams()));
+    }
+
+    /** PUT /traque/admin/gm/{user_id}/status — { status: active | suspended } */
+    private function adminGmStatus(array $user, string $id): void
+    {
+        if (!TraqueAuth::requireRole((int) $user['user_id'], 'traque_admin')) {
+            return;
+        }
+        if (!ctype_digit($id) || !TraqueAuth::hasRole((int) $id, 'gm')) {
+            Response::error('Maître de Jeu introuvable', null, 404);
+            return;
+        }
+        $status = Response::getRequestParams()['status'] ?? null;
+        if (!in_array($status, GmService::STATUSES, true)) {
+            Response::error('status : active ou suspended', ['error' => 'invalid_field'], 422);
+            return;
+        }
+
+        $service = new GmService();
+        $service->setStatus((int) $id, $status);
+        LogService::info('Traque : statut MJ modifié', ['by' => (int) $user['user_id'], 'gm' => (int) $id, 'status' => $status]);
+        Response::success('gm_status', $service->profile((int) $id));
+    }
+
+    // =========================================================================
+    // MAÎTRE DE JEU
+    // =========================================================================
+
+    /** GET /traque/gm/me — lisible même suspendu */
+    private function gmMe(array $user): void
+    {
+        $userId = (int) $user['user_id'];
+        if (TraqueAuth::requireRole($userId, 'gm')) {
+            Response::success('gm_profile', (new GmService())->profile($userId));
+        }
+    }
+
+    /** PUT /traque/gm/sector */
+    private function gmSector(array $user): void
+    {
+        $userId = (int) $user['user_id'];
+        if (!TraqueAuth::requireRole($userId, 'gm')) {
+            return;
+        }
+        $service = new GmService();
+        if ($service->profile($userId)['status'] === 'suspended') {
+            Response::error('Maître de Jeu suspendu', ['error' => 'gm_suspended'], 403);
+            return;
+        }
+        $error = $service->updateSector($userId, Response::getRequestParams());
+        if ($error !== null) {
+            Response::error($error, ['error' => 'invalid_field'], 422);
+            return;
+        }
+        Response::success('gm_profile', $service->profile($userId));
     }
 
     /** @return array{0: string, 1: int, 2: int} q, page, per_page (50 par défaut, 100 au plus) */

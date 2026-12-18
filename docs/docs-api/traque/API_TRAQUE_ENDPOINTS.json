@@ -862,6 +862,168 @@
         "404": "Monstre introuvable",
         "409": "monster_in_use — figure dans un combat ou un bestiaire"
       }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/gm/me",
+      "description": "Profil du Maître de Jeu connecté, lisible même suspendu. Champs sector_* à null si non renseignés.",
+      "auth": "JWT Bearer + rôle gm",
+      "response_200": {
+        "user_id": 42,
+        "status": "active",
+        "sector_name": "Forêt du Nord",
+        "sector_lore": null,
+        "sector_polygon": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                -73.6,
+                45.5
+              ],
+              [
+                -73.5,
+                45.5
+              ],
+              [
+                -73.5,
+                45.6
+              ],
+              [
+                -73.6,
+                45.5
+              ]
+            ]
+          ]
+        },
+        "sector_biome": "forest"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle gm requis"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/traque/gm/sector",
+      "description": "Modifie les seuls champs envoyés ; null efface.",
+      "auth": "JWT Bearer + rôle gm",
+      "body": {
+        "sector_name": "string (max 100) ou null",
+        "sector_lore": "string ou null",
+        "sector_polygon": "GeoJSON Polygon [lng, lat], anneaux fermés, 1000 points max, ou null",
+        "sector_biome": "forest | peak | water | cemetery | worship | industrial | urban, ou null"
+      },
+      "response_200": {
+        "user_id": 42,
+        "status": "active",
+        "sector_name": "Forêt du Nord",
+        "sector_lore": null,
+        "sector_polygon": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                -73.6,
+                45.5
+              ],
+              [
+                -73.5,
+                45.5
+              ],
+              [
+                -73.5,
+                45.6
+              ],
+              [
+                -73.6,
+                45.5
+              ]
+            ]
+          ]
+        },
+        "sector_biome": "forest"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle gm requis | gm_suspended",
+        "422": "invalid_field"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/admin/gm/list",
+      "description": "Liste paginée des comptes dont le rôle gm est actif, suspendus compris. q cherche dans le courriel, le personnage et le secteur.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "query_params": {
+        "q": "string (optionnel)",
+        "page": "int (défaut 1)",
+        "per_page": "int (défaut 50, max 100)"
+      },
+      "response_200": {
+        "gms": [
+          {
+            "user_id": 42,
+            "email": "mj@exemple.com",
+            "character_name": "Thorin",
+            "status": "active",
+            "sector_name": "Forêt du Nord",
+            "granted_at": "2026-12-18 15:00:00"
+          }
+        ],
+        "total": 1,
+        "page": 1,
+        "per_page": 50
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/traque/admin/gm/{user_id}/status",
+      "description": "Suspend ou réactive un Maître de Jeu. Pour retirer le rôle : DELETE /traque/admin/roles/revoke.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "body": {
+        "status": "active | suspended"
+      },
+      "response_200": {
+        "user_id": 42,
+        "status": "active",
+        "sector_name": "Forêt du Nord",
+        "sector_lore": null,
+        "sector_polygon": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                -73.6,
+                45.5
+              ],
+              [
+                -73.5,
+                45.5
+              ],
+              [
+                -73.5,
+                45.6
+              ],
+              [
+                -73.6,
+                45.5
+              ]
+            ]
+          ]
+        },
+        "sector_biome": "forest"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Maître de Jeu introuvable",
+        "422": "invalid_field"
+      }
     }
   ]
 }

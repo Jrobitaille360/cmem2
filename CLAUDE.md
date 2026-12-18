@@ -118,6 +118,7 @@ php private/tests/test_traque.php
 php private/tests/test_traque_rest.php
 php private/tests/test_traque_roles.php
 php private/tests/test_traque_admin.php
+php private/tests/test_traque_gm.php
 php private/tests/test_users.php
 php private/tests/test_user_export.php
 php private/tests/test_user_e2e_key.php
@@ -175,7 +176,7 @@ src/<module>/
 | `src/access/` | `Access\` | Approval-based access: account status, invitations, module grants, resource caps, AI budget, `/v2/access/status` |
 | `src/mcp/` | `Mcp\` | MCP server for Claude — `POST /mcp` (stateless JSON-RPC, read tools over calendars owned + shared, recurrence-expanded events, calendar and project tasks, cross-entity links ; write tools for events (whole series or one occurrence), calendar and project tasks under `calendar.write` / `tasks.write`, audited in `mcp_audit`), `mcp` module grant, per-user rate limit ; OAuth 2.1 authorization server (`/.well-known/*`, `/oauth/register` + CIMD URL client_ids, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/clients`), dev JWT outside production |
 | `src/assistant/` | `Assistant\` | Claude chat assistant — `/assistant/*` (JSON/SSE chat, history, Loi 25 consent, task/reminder tools, PENDING delete confirmation), shared AI budget, per-user SMTP for reminder emails (`/assistant/smtp`) |
-| `src/traque/` | `Traque\` | Game plugin: combat, monsters, OSM biomes, achievements, minimum age at character creation, admin of players and monsters |
+| `src/traque/` | `Traque\` | Game plugin: combat, monsters, OSM biomes, achievements, minimum age at character creation, admin of players and monsters, game master profile and sector |
 | `src/webdevice/` | `WebDevice\` | Device registration (Android, web, Windows) — `/v2/devices/*`, device_token, pseudonym |
 | `src/push/` | `Push\` | Web Push (VAPID) — `/push/*`, subscriptions per device, prefs per account, send cron |
 | `src/notifications/` | *(scripts)* | Email notification scripts (no routing) |
