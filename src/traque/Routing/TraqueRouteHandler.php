@@ -3,12 +3,15 @@
 namespace Traque\Routing;
 
 use AuthGroups\Routing\BaseRouteHandler;
+use AuthGroups\Services\LogService;
+use AuthGroups\Utils\MinimumAge;
 use AuthGroups\Utils\Response;
 use Traque\Models\Monster;
 use Traque\Models\CombatSession;
 use Traque\Models\Player;
 use Traque\Services\CombatService;
 use Traque\Services\AchievementService;
+use Traque\Services\AdminService;
 use Traque\Helpers\TraqueAuth;
 
 /**
@@ -18,7 +21,7 @@ use Traque\Helpers\TraqueAuth;
  *
  * Segments :
  *   [0] traque
- *   [1] monsters | combat | players | leaderboard | admin
+ *   [1] monsters | combat | players | leaderboard | roles | admin
  *   [2] nearby | {id} | start | attack | flee | me | create | ''
  *   [3] respawn | journal | achievements | levelup | settings | push-token | bestiary
  */
@@ -131,6 +134,18 @@ class TraqueRouteHandler extends BaseRouteHandler
             ($s1 === 'admin' && $s2 === 'roles' && $s3 === 'log' && $method === 'GET') =>
                 $this->rolesLog($user),
 
+            // /traque/admin/players[/{user_id}]
+            ($s1 === 'admin' && $s2 === 'players' && !isset($segments[4])) =>
+                $this->adminPlayers($user, $method, $s3),
+
+            // /traque/admin/monsters[/{id}]
+            ($s1 === 'admin' && $s2 === 'monsters' && !isset($segments[4])) =>
+                $this->adminMonsters($user, $method, $s3),
+
+            // GET /traque/roles/me
+            ($s1 === 'roles' && $s2 === 'me' && $s3 === '' && $method === 'GET') =>
+                Response::success('my_roles', ['roles' => TraqueAuth::userRoles((int) $user['user_id'])]),
+
             // ---------------------------------------------------------------
             // LEADERBOARD
             // ---------------------------------------------------------------
@@ -216,6 +231,106 @@ class TraqueRouteHandler extends BaseRouteHandler
     }
 
     // =========================================================================
+    // ADMIN — joueurs et monstres
+    // =========================================================================
+
+    /** GET /traque/admin/players — GET|PATCH /traque/admin/players/{user_id} */
+    private function adminPlayers(array $user, string $method, string $id): void
+    {
+        if (!TraqueAuth::requireRole((int) $user['user_id'], 'traque_admin')) {
+            return;
+        }
+        $service = new AdminService();
+
+        if ($id === '' && $method === 'GET') {
+            Response::success('admin_players', $service->listPlayers(...$this->listParams()));
+            return;
+        }
+
+        $player = ctype_digit($id) ? $service->findPlayer((int) $id) : null;
+        if (!$player || !in_array($method, ['GET', 'PATCH'], true)) {
+            Response::error('Joueur ou route introuvable', null, 404);
+            return;
+        }
+
+        if ($method === 'PATCH') {
+            $input = Response::getRequestParams();
+            $error = $service->updatePlayer($player, $input);
+            if ($error) {
+                Response::error($error['message'], ['error' => $error['error']], 422);
+                return;
+            }
+            LogService::info('Traque : personnage corrigé', [
+                'by' => (int) $user['user_id'], 'player_id' => (int) $id, 'fields' => array_keys($input),
+            ]);
+            $player = $service->findPlayer((int) $id);
+        }
+
+        Response::success('admin_player', $service->playerExtras($player) + $this->formatPlayer($player, $player['email']));
+    }
+
+    /** GET|POST /traque/admin/monsters — GET|PUT|DELETE /traque/admin/monsters/{id} */
+    private function adminMonsters(array $user, string $method, string $id): void
+    {
+        if (!TraqueAuth::requireRole((int) $user['user_id'], 'traque_admin')) {
+            return;
+        }
+        $service = new AdminService();
+        $model   = new Monster();
+
+        if ($id === '' && $method === 'GET') {
+            Response::success('admin_monsters', $service->listMonsters(...$this->listParams()));
+            return;
+        }
+
+        $creating = $id === '' && $method === 'POST';
+        $monster  = ctype_digit($id) ? $model->findById((int) $id) : null;
+        if (!$creating && (!$monster || !in_array($method, ['GET', 'PUT', 'DELETE'], true))) {
+            Response::error('Monstre ou route introuvable', null, 404);
+            return;
+        }
+
+        if ($method === 'DELETE') {
+            if (!$service->deleteMonster((int) $id)) {
+                Response::error('Monstre lié à un combat ou à un bestiaire : le retirer avec is_alive=false', ['error' => 'monster_in_use'], 409);
+                return;
+            }
+            LogService::info('Traque : monstre supprimé', ['by' => (int) $user['user_id'], 'monster_id' => (int) $id]);
+            Response::success('monster_deleted', ['id' => (int) $id]);
+            return;
+        }
+
+        if ($method !== 'GET') {
+            $valid = $service->validateMonster(Response::getRequestParams(), $monster);
+            if (isset($valid['error'])) {
+                Response::error($valid['error']['message'], ['error' => $valid['error']['error']], 422);
+                return;
+            }
+            if ($creating) {
+                $id = $service->createMonster($valid['fields']);
+            } else {
+                $service->updateMonster($monster, $valid['fields']);
+            }
+            LogService::info('Traque : monstre ' . ($creating ? 'créé' : 'modifié'), [
+                'by' => (int) $user['user_id'], 'monster_id' => (int) $id, 'fields' => array_keys($valid['fields']),
+            ]);
+            $monster = $model->findById((int) $id);
+        }
+
+        Response::success('admin_monster', AdminService::formatMonster($monster), $creating ? 201 : 200);
+    }
+
+    /** @return array{0: string, 1: int, 2: int} q, page, per_page (50 par défaut, 100 au plus) */
+    private function listParams(): array
+    {
+        return [
+            is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '',
+            min(1000000, max(1, (int) ($_GET['page'] ?? 1))),
+            min(100, max(1, (int) ($_GET['per_page'] ?? 50))),
+        ];
+    }
+
+    // =========================================================================
     // MONSTERS
     // =========================================================================
 
@@ -238,8 +353,9 @@ class TraqueRouteHandler extends BaseRouteHandler
             return;
         }
 
-        $playerLevel = (int) ($_SERVER['HTTP_X_PLAYER_LEVEL'] ?? 1);
-        $playerLevel = max(1, min(20, $playerLevel));
+        // Niveau lu en base, jamais fourni par le client ; 1 sans personnage
+        $player      = (new Player())->findById((int) $user['user_id']);
+        $playerLevel = (int) ($player['level'] ?? 1);
 
         $hourUtc = (int) gmdate('G');
 
@@ -275,6 +391,10 @@ class TraqueRouteHandler extends BaseRouteHandler
 
     private function monsterRespawn(int $monsterId, array $user): void
     {
+        if (!TraqueAuth::requireRole((int) $user['user_id'], 'traque_admin')) {
+            return;
+        }
+
         $model   = new Monster();
         $monster = $model->findById($monsterId);
 
@@ -446,6 +566,10 @@ class TraqueRouteHandler extends BaseRouteHandler
             return;
         }
 
+        if (!$this->checkMinimumAge($playerId, $input['birthdate'] ?? null)) {
+            return;
+        }
+
         // Bonus race
         if ($race === 'elf')      $dist['stat_dex'] += 1;
         if ($race === 'dwarf')    $dist['stat_con'] += 1;
@@ -471,6 +595,39 @@ class TraqueRouteHandler extends BaseRouteHandler
 
         $player = $model->findById($playerId);
         Response::success('player_created', $this->formatPlayer($player, null), 201);
+    }
+
+    /**
+     * Âge minimum, quel que soit le mode d'inscription. La date du compte prime ;
+     * si elle est inconnue, celle du corps est exigée puis enregistrée au compte.
+     * Répond 422 et retourne false en cas de refus.
+     */
+    private function checkMinimumAge(int $userId, mixed $input): bool
+    {
+        $db   = \Database::getInstance()->getConnection();
+        $stmt = $db->prepare('SELECT date_of_birth FROM users WHERE id = :id');
+        $stmt->execute([':id' => $userId]);
+        $stored = $stmt->fetchColumn() ?: null;
+
+        if ($stored === null && $input === null) {
+            Response::error('Date de naissance requise', ['error' => 'birthdate_required'], 422);
+            return false;
+        }
+        $birthdate = MinimumAge::parse($stored ?? $input);
+        if (!$birthdate) {
+            Response::error('Date de naissance invalide (YYYY-MM-DD)', ['error' => 'invalid_birthdate'], 422);
+            return false;
+        }
+        if (!MinimumAge::isReached($birthdate)) {
+            Response::error('Vous devez avoir ' . MinimumAge::YEARS . ' ans ou plus.', ['error' => 'age_restriction'], 422);
+            return false;
+        }
+        if ($stored === null) {
+            $db->prepare('UPDATE users SET date_of_birth = :dob WHERE id = :id')
+                ->execute([':dob' => $birthdate->format('Y-m-d'), ':id' => $userId]);
+        }
+
+        return true;
     }
 
     private function playerMe(array $user): void

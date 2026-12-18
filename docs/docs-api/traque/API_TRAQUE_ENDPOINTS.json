@@ -5,7 +5,13 @@
   "auth": "JWT Bearer obligatoire sur tous les endpoints",
   "error_format": {
     "note": "Toutes les erreurs retournent { success: false, message: '...', errors: { error: '<code>' } }. Le code d'erreur machine est dans errors.error.",
-    "example": { "success": false, "message": "Consentement GPS requis", "errors": { "error": "gps_consent_required" } }
+    "example": {
+      "success": false,
+      "message": "Consentement GPS requis",
+      "errors": {
+        "error": "gps_consent_required"
+      }
+    }
   },
   "endpoints": [
     {
@@ -19,9 +25,14 @@
         "password": "string (requis)",
         "birthdate": "YYYY-MM-DD (optionnel — requis pour Traque)"
       },
-      "response_201": { "user_id": 42 },
+      "response_201": {
+        "user_id": 42
+      },
       "errors": {
-        "422_age": { "error": "age_restriction", "message": "Vous devez avoir 16 ans ou plus." },
+        "422_age": {
+          "error": "age_restriction",
+          "message": "Vous devez avoir 16 ans ou plus."
+        },
         "422_format": "Format birthdate invalide (attendu YYYY-MM-DD)",
         "409": "Email déjà utilisé"
       }
@@ -36,12 +47,9 @@
         "lng": "float (requis) — longitude joueur",
         "radius": "int (optionnel, défaut 500, max 2000) — rayon en mètres"
       },
-      "headers": {
-        "X-Player-Level": "int (1–20) — niveau courant du joueur, fallback 1 si absent"
-      },
       "notes": [
         "Monstres is_alive=0 exclus.",
-        "Scaling appliqué selon X-Player-Level : level_eff = level_base * (player_level / level_base) arrondi.",
+        "Scaling : niveau du personnage lu en base (1 sans personnage), ± 2 au hasard, × 1,2 ou 1,3 selon le biome, borné à 1–20. Un boss garde son niveau de base. L'en-tête X-Player-Level est ignoré : ne plus l'envoyer.",
         "biome détecté via Overpass OSM au spawn/respawn. Valeurs possibles : forest | peak | water | cemetery | worship | industrial | urban (défaut)."
       ],
       "response_200": [
@@ -74,8 +82,8 @@
     {
       "method": "POST",
       "path": "/traque/monsters/{id}/respawn",
-      "description": "Marque le monstre comme mort et fixe respawn_at = NOW() + 6 heures.",
-      "auth": "JWT Bearer",
+      "description": "Marque le monstre comme mort et fixe respawn_at = NOW() + 2 heures. Une victoire en combat le fait déjà côté serveur.",
+      "auth": "JWT Bearer + rôle traque_admin",
       "response_200": {
         "id": 2,
         "is_alive": false,
@@ -83,6 +91,7 @@
       },
       "errors": {
         "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
         "404": "Monstre introuvable"
       }
     },
@@ -91,28 +100,47 @@
       "path": "/traque/combat/start",
       "description": "Initialise une session de combat contre un monstre.",
       "auth": "JWT Bearer",
-      "request": { "monster_id": 2 },
+      "request": {
+        "monster_id": 2
+      },
       "response_201": {
         "session_id": 99,
         "monster": {
-          "id": 2, "name": "Loup-garou", "level": 7,
-          "hp_current": 84, "hp_max": 84, "ac": 14, "damage_dice": "2d6+2"
+          "id": 2,
+          "name": "Loup-garou",
+          "level": 7,
+          "hp_current": 84,
+          "hp_max": 84,
+          "ac": 14,
+          "damage_dice": "2d6+2"
         },
         "player": {
-          "hp_current": 32, "hp_max": 42, "ac": 13,
-          "stat_for": 14, "stat_dex": 12, "stat_con": 13
+          "hp_current": 32,
+          "hp_max": 42,
+          "ac": 13,
+          "stat_for": 14,
+          "stat_dex": 12,
+          "stat_con": 13
         }
       },
       "errors": {
         "400": "monster_id manquant",
         "401": "JWT absent ou expiré",
         "404_monster": "Monstre introuvable",
-        "404_player": { "error": "player_not_found", "note": "Le joueur n'a pas encore créé de personnage." },
-        "409_dead": { "error": "monster_dead", "note": "Le monstre est mort, attendre son respawn." },
+        "404_player": {
+          "error": "player_not_found",
+          "note": "Le joueur n'a pas encore créé de personnage."
+        },
+        "409_dead": {
+          "error": "monster_dead",
+          "note": "Le monstre est mort, attendre son respawn."
+        },
         "409_active": {
           "error": "session_already_active",
           "note": "Une session est déjà ouverte. Le session_id est retourné pour reconnexion.",
-          "data": { "session_id": 99 }
+          "data": {
+            "session_id": 99
+          }
         }
       }
     },
@@ -140,8 +168,20 @@
         },
         "player_dead": false,
         "log": [
-          { "actor": "player", "action": "attack", "roll": 17, "result": 9, "text": "Vous touchez Loup-garou pour 9 dégâts." },
-          { "actor": "monster", "action": "attack", "roll": 14, "result": 8, "text": "Loup-garou vous attaque pour 8 dégâts." }
+          {
+            "actor": "player",
+            "action": "attack",
+            "roll": 17,
+            "result": 9,
+            "text": "Vous touchez Loup-garou pour 9 dégâts."
+          },
+          {
+            "actor": "monster",
+            "action": "attack",
+            "roll": 14,
+            "result": 8,
+            "text": "Loup-garou vous attaque pour 8 dégâts."
+          }
         ],
         "xp_earned": 0,
         "new_achievements": null,
@@ -167,7 +207,11 @@
       "path": "/traque/combat/flee",
       "description": "Tentative de fuite. Succès si dex_roll + floor((stat_dex-10)/2) >= 10.",
       "auth": "JWT Bearer",
-      "request": { "session_id": 99, "dex_roll": 14, "stat_dex": 12 },
+      "request": {
+        "session_id": 99,
+        "dex_roll": 14,
+        "stat_dex": 12
+      },
       "response_200_success": {
         "fled": true,
         "session_status": "fled",
@@ -201,10 +245,15 @@
         "race": "human | elf | dwarf | half_orc",
         "gps_consent": true,
         "stat_distribution": {
-          "stat_for": 10, "stat_dex": 14, "stat_con": 11,
-          "stat_int": 10, "stat_sag": 11, "stat_cha": 10,
+          "stat_for": 10,
+          "stat_dex": 14,
+          "stat_con": 11,
+          "stat_int": 10,
+          "stat_sag": 11,
+          "stat_cha": 10,
           "note": "Somme des deltas depuis 10 = exactement 6. Chaque stat 10–18."
-        }
+        },
+        "birthdate": "YYYY-MM-DD — requis si le compte n'a pas de date_of_birth ; ignoré sinon"
       },
       "race_bonuses": {
         "elf": "stat_dex += 1",
@@ -235,12 +284,32 @@
       },
       "errors": {
         "401": "JWT absent ou expiré",
-        "409": { "error": "character_exists", "note": "Personnage déjà existant pour ce joueur." },
-        "422_gps": { "error": "gps_consent_required" },
-        "422_stats": { "error": "invalid_stat_distribution", "expected_delta": 6 },
-        "422_character_name": { "error": "character_name_required" },
+        "409": {
+          "error": "character_exists",
+          "note": "Personnage déjà existant pour ce joueur."
+        },
+        "422_gps": {
+          "error": "gps_consent_required"
+        },
+        "422_stats": {
+          "error": "invalid_stat_distribution",
+          "expected_delta": 6
+        },
+        "422_character_name": {
+          "error": "character_name_required"
+        },
         "422_class": "Classe invalide",
-        "422_race": "Race invalide"
+        "422_race": "Race invalide",
+        "422_birthdate_required": {
+          "error": "birthdate_required"
+        },
+        "422_birthdate_invalid": {
+          "error": "invalid_birthdate"
+        },
+        "422_age": {
+          "error": "age_restriction",
+          "note": "Moins de 16 ans, selon la date du compte ou birthdate."
+        }
       }
     },
     {
@@ -251,7 +320,9 @@
       "query": {
         "name": "string (requis) — nom de personnage à vérifier"
       },
-      "response_200": { "available": true },
+      "response_200": {
+        "available": true
+      },
       "errors": {
         "400": "Paramètre name requis",
         "401": "JWT absent ou expiré"
@@ -300,7 +371,9 @@
         "hp_max": 37,
         "hp_gained": 7,
         "skill_points_available": 2,
-        "new_achievements": ["level_5"]
+        "new_achievements": [
+          "level_5"
+        ]
       },
       "response_200_no_level": {
         "already_max": true,
@@ -325,7 +398,10 @@
       "errors": {
         "401": "JWT absent ou expiré",
         "404": "Personnage introuvable",
-        "409": { "error": "rest_cooldown", "rest_available_at": "ISO 8601 UTC — prochain repos possible" }
+        "409": {
+          "error": "rest_cooldown",
+          "rest_available_at": "ISO 8601 UTC — prochain repos possible"
+        }
       }
     },
     {
@@ -358,7 +434,9 @@
         "fcm_token": "string (requis)",
         "device_id": "string (optionnel)"
       },
-      "response_200": { "registered": true },
+      "response_200": {
+        "registered": true
+      },
       "errors": {
         "400": "fcm_token manquant",
         "401": "JWT absent ou expiré"
@@ -511,6 +589,278 @@
       "errors": {
         "401": "JWT absent ou expiré",
         "403": "Rôle traque_admin requis"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/roles/me",
+      "description": "Rôles Traque actifs de l'usager connecté ; liste vide sans rôle.",
+      "auth": "JWT Bearer",
+      "response_200": {
+        "roles": [
+          "traque_admin"
+        ]
+      },
+      "errors": {
+        "401": "JWT absent ou expiré"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/admin/players",
+      "description": "Liste paginée des personnages ; q cherche dans le nom et le courriel.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "query_params": {
+        "q": "string (optionnel)",
+        "page": "int (défaut 1)",
+        "per_page": "int (défaut 50, max 100)"
+      },
+      "response_200": {
+        "players": [
+          {
+            "user_id": 42,
+            "email": "joueur@exemple.com",
+            "character_name": "Thorin",
+            "class": "warrior",
+            "race": "human",
+            "level": 3,
+            "xp": 950,
+            "hp_current": 20,
+            "hp_max": 24,
+            "created_at": "2026-12-18 14:00:00"
+          }
+        ],
+        "total": 1,
+        "page": 1,
+        "per_page": 50
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/admin/players/{user_id}",
+      "description": "Détail d'un joueur.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "response_200": "Personnage complet (forme de GET /traque/players/me) + user_id, roles, combat_count, created_at",
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Joueur introuvable"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/traque/admin/players/{user_id}",
+      "description": "Corrige un personnage. Le niveau ne change pas avec xp.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "body": {
+        "character_name": "string (optionnel, max 50)",
+        "hp_current": "int (optionnel, 0 à hp_max)",
+        "xp": "int (optionnel, >= 0)"
+      },
+      "response_200": "Personnage complet (forme de GET /traque/players/me) + user_id, roles, combat_count, created_at",
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Joueur introuvable",
+        "422": "invalid_field | character_name_taken"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/admin/monsters",
+      "description": "Liste paginée des monstres, morts compris ; q cherche dans le nom.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "query_params": {
+        "q": "string (optionnel)",
+        "page": "int (défaut 1)",
+        "per_page": "int (défaut 50, max 100)"
+      },
+      "response_200": {
+        "monsters": [
+          {
+            "id": 2,
+            "name": "Naga",
+            "asset_key": "naga",
+            "lore": null,
+            "level_base": 4,
+            "lat": 45.50312,
+            "lng": -73.6201,
+            "hp_max": 28,
+            "hp_current": 28,
+            "ac": 13,
+            "damage_dice": "1d8",
+            "xp_reward": 120,
+            "is_alive": true,
+            "respawn_at": null,
+            "behavior_type": "patrol",
+            "move_radius_m": 200,
+            "spawn_hour_start": null,
+            "spawn_hour_end": null,
+            "biome": "water",
+            "is_boss": false,
+            "special_attack": "poison",
+            "save_dc": 12,
+            "save_stat": "con"
+          }
+        ],
+        "total": 1,
+        "page": 1,
+        "per_page": 50
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/traque/admin/monsters",
+      "description": "Crée un monstre. Requis : name, asset_key, level_base, lat, lng, hp_max. Contraintes : voir GUIDE.md.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "body": {
+        "name": "Naga",
+        "asset_key": "naga",
+        "lore": null,
+        "level_base": 4,
+        "lat": 45.50312,
+        "lng": -73.6201,
+        "hp_max": 28,
+        "ac": 13,
+        "damage_dice": "1d8",
+        "xp_reward": 120,
+        "is_alive": true,
+        "behavior_type": "patrol",
+        "move_radius_m": 200,
+        "spawn_hour_start": null,
+        "spawn_hour_end": null,
+        "biome": "water",
+        "is_boss": false,
+        "special_attack": "poison",
+        "save_dc": 12,
+        "save_stat": "con"
+      },
+      "response_201": {
+        "id": 2,
+        "name": "Naga",
+        "asset_key": "naga",
+        "lore": null,
+        "level_base": 4,
+        "lat": 45.50312,
+        "lng": -73.6201,
+        "hp_max": 28,
+        "hp_current": 28,
+        "ac": 13,
+        "damage_dice": "1d8",
+        "xp_reward": 120,
+        "is_alive": true,
+        "respawn_at": null,
+        "behavior_type": "patrol",
+        "move_radius_m": 200,
+        "spawn_hour_start": null,
+        "spawn_hour_end": null,
+        "biome": "water",
+        "is_boss": false,
+        "special_attack": "poison",
+        "save_dc": 12,
+        "save_stat": "con"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "422": "invalid_field"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/traque/admin/monsters/{id}",
+      "description": "Détail d'un monstre, valeurs de base sans scaling.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "response_200": {
+        "id": 2,
+        "name": "Naga",
+        "asset_key": "naga",
+        "lore": null,
+        "level_base": 4,
+        "lat": 45.50312,
+        "lng": -73.6201,
+        "hp_max": 28,
+        "hp_current": 28,
+        "ac": 13,
+        "damage_dice": "1d8",
+        "xp_reward": 120,
+        "is_alive": true,
+        "respawn_at": null,
+        "behavior_type": "patrol",
+        "move_radius_m": 200,
+        "spawn_hour_start": null,
+        "spawn_hour_end": null,
+        "biome": "water",
+        "is_boss": false,
+        "special_attack": "poison",
+        "save_dc": 12,
+        "save_stat": "con"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Monstre introuvable"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/traque/admin/monsters/{id}",
+      "description": "Modifie les seuls champs envoyés. is_alive=false retire le monstre de la carte.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "body": "Mêmes champs que POST, tous optionnels",
+      "response_200": {
+        "id": 2,
+        "name": "Naga",
+        "asset_key": "naga",
+        "lore": null,
+        "level_base": 4,
+        "lat": 45.50312,
+        "lng": -73.6201,
+        "hp_max": 28,
+        "hp_current": 28,
+        "ac": 13,
+        "damage_dice": "1d8",
+        "xp_reward": 120,
+        "is_alive": true,
+        "respawn_at": null,
+        "behavior_type": "patrol",
+        "move_radius_m": 200,
+        "spawn_hour_start": null,
+        "spawn_hour_end": null,
+        "biome": "water",
+        "is_boss": false,
+        "special_attack": "poison",
+        "save_dc": 12,
+        "save_stat": "con"
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Monstre introuvable",
+        "422": "invalid_field"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/traque/admin/monsters/{id}",
+      "description": "Supprime un monstre jamais combattu.",
+      "auth": "JWT Bearer + rôle traque_admin",
+      "response_200": {
+        "id": 2
+      },
+      "errors": {
+        "401": "JWT absent ou expiré",
+        "403": "Rôle traque_admin requis",
+        "404": "Monstre introuvable",
+        "409": "monster_in_use — figure dans un combat ou un bestiaire"
       }
     }
   ]

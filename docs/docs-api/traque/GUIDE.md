@@ -82,7 +82,13 @@ Crée le personnage du joueur connecté (**une seule fois** — `409 character_e
 | `class` | `warrior` \| `mage` \| `ranger` \| `cleric` \| `rogue` |
 | `race` | `human` \| `elf` \| `dwarf` \| `half_orc` |
 | `gps_consent` | doit être `true` — sinon `422 gps_consent_required` |
+| `birthdate` | `YYYY-MM-DD` — requis seulement si le compte n'a pas de date de naissance |
 | `stat_distribution` | somme des deltas depuis 10 = exactement 6 ; chaque stat 10–18 |
+
+**Âge minimum : 16 ans**, quel que soit le mode d'inscription. Le contrôle vient après les autres
+validations. La date de naissance du compte (`date_of_birth`) prime : `birthdate` est alors ignoré.
+Sinon, `birthdate` est exigé, puis enregistré au compte si l'âge suffit. Une date refusée n'est pas
+enregistrée. Les personnages créés avant cette règle ne sont pas recontrôlés.
 
 Bonus raciaux appliqués côté serveur :
 
@@ -111,19 +117,19 @@ Retourne les monstres vivants dans un rayon donné, avec scaling de niveau.
 ```http
 GET /traque/monsters/nearby?lat=45.5123&lng=-73.6123&radius=500
 Authorization: Bearer {jwt_token}
-X-Player-Level: 7
 ```
 
 | Paramètre | Détail |
 | --- | --- |
 | `lat`, `lng` | float, requis |
 | `radius` | int, optionnel — défaut 500 m, max 2000 m |
-| Header `X-Player-Level` | int 1–20 — niveau courant du joueur, repli 1 si absent |
 
 Notes :
 
 - Les monstres `is_alive=0` sont exclus.
-- Scaling : `level_eff = level_base × (player_level / level_base)` arrondi.
+- Scaling : niveau du personnage lu en base (1 sans personnage), ± 2 au hasard, × 1,2 ou 1,3
+  selon le biome, borné à 1–20. Un boss garde son niveau de base.
+- L'en-tête `X-Player-Level` est ignoré : ne plus l'envoyer.
 - `biome` détecté via Overpass OSM au spawn/respawn :
   `forest` \| `peak` \| `water` \| `cemetery` \| `worship` \| `industrial` \| `urban` (défaut).
 
@@ -133,7 +139,8 @@ Réponse `200` : tableau de monstres (`id`, `name`, `asset_key`, `level`, `lat`,
 
 ### POST /traque/monsters/{id}/respawn
 
-Marque le monstre comme mort et fixe `respawn_at = NOW() + 6 h`.
+Rôle `traque_admin` requis (`403` sinon). Marque le monstre comme mort et fixe
+`respawn_at = NOW() + 2 h`. Une victoire en combat le fait déjà côté serveur.
 Réponse `200` : `{ id, is_alive: false, respawn_at }`. `404` si monstre introuvable.
 
 ---
@@ -286,6 +293,10 @@ Un rôle est actif tant que `revoked_at IS NULL` ; une révocation conserve la l
 Le rang de Maître de Jeu (`gm`) est accordé automatiquement à l'atteinte du **niveau 15** :
 la réponse de `POST /traque/players/me/levelup` porte alors `gm_granted: true`.
 
+### GET /traque/roles/me
+
+Tout usager connecté. Réponse `200 { "roles": ["traque_admin"] }`, liste vide sans rôle.
+
 ### POST /traque/admin/roles/grant
 
 Rôle `traque_admin` requis. Corps : `{ "user_id": 42, "role": "gm" }`.
@@ -305,11 +316,62 @@ Paramètre `limit` optionnel (défaut 200, max 500). Chaque ligne porte `user_em
 
 ---
 
+## Administration
+
+Rôle `traque_admin` requis partout : `403` sinon. Les listes acceptent `q`, `page` (défaut 1) et
+`per_page` (défaut 50, max 100), et renvoient `total`, `page` et `per_page`.
+
+### Joueurs
+
+| Route | Effet |
+| - | - |
+| `GET /traque/admin/players` | Liste `players` ; `q` cherche dans le nom du personnage et le courriel |
+| `GET /traque/admin/players/{user_id}` | Personnage complet, avec `user_id`, `roles`, `combat_count`, `created_at` |
+| `PATCH /traque/admin/players/{user_id}` | Corrige `character_name`, `hp_current` (0 à `hp_max`) ou `xp` ; renvoie le détail |
+
+Corriger `xp` ne change pas le niveau : le joueur passe toujours par `levelup`. Tout autre champ
+est refusé (`422 invalid_field`).
+
+### Monstres
+
+| Route | Effet |
+| - | - |
+| `GET /traque/admin/monsters` | Liste `monsters`, morts compris ; `q` cherche dans le nom |
+| `POST /traque/admin/monsters` | Crée un monstre (`201`) |
+| `GET /traque/admin/monsters/{id}` | Détail, valeurs de base sans scaling |
+| `PUT /traque/admin/monsters/{id}` | Modifie les seuls champs envoyés |
+| `DELETE /traque/admin/monsters/{id}` | Supprime ; `409 monster_in_use` s'il figure dans un combat ou un bestiaire |
+
+| Champ | Contraintes |
+| - | - |
+| `name`, `asset_key` | requis, max 100 et 80 caractères |
+| `level_base` | requis, 1 à 20 |
+| `lat`, `lng` | requis, nombres |
+| `hp_max` | requis, 1 à 65535 |
+| `lore` | texte ou `null` |
+| `ac`, `save_dc` | 0 à 50, 0 à 30 |
+| `damage_dice` | `1d6`, `2d8+3` |
+| `xp_reward`, `move_radius_m` | 0 à 65535 |
+| `behavior_type` | `static` \| `patrol` \| `roam` \| `elusive` |
+| `biome` | `forest` \| `peak` \| `water` \| `cemetery` \| `worship` \| `industrial` \| `urban` |
+| `special_attack`, `save_stat` | `none` \| `poison` \| `spell`, `con` \| `sag` |
+| `spawn_hour_start`, `spawn_hour_end` | heures UTC 0 à 23, ensemble ou `null` toutes les deux |
+| `is_boss`, `is_alive` | booléens |
+
+Pour retirer un monstre déjà combattu : `PUT { "is_alive": false }`. `is_alive: true` le remet en
+jeu avec tous ses points de vie. `hp_current` et `respawn_at` sont en lecture seule.
+
+---
+
 ## Codes d'erreur
 
 | Code machine | HTTP | Contexte |
 | --- | --- | --- |
-| `age_restriction` | 422 | Inscription — moins de 16 ans |
+| `age_restriction` | 422 | Inscription ou création de personnage — moins de 16 ans |
+| `birthdate_required` | 422 | Création de personnage — date de naissance inconnue |
+| `invalid_birthdate` | 422 | Création de personnage — date mal formée, inexistante ou future |
+| `invalid_field` | 422 | Administration — champ inconnu, absent ou hors bornes |
+| `monster_in_use` | 409 | Suppression d'un monstre déjà combattu |
 | `gps_consent_required` | 422 | Création personnage sans consentement GPS |
 | `invalid_stat_distribution` | 422 | Somme des deltas ≠ 6 ou stat hors 10–18 |
 | `character_name_required` | 422 | Nom de personnage manquant |

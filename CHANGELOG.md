@@ -9,6 +9,19 @@ Versioning : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Unreleased]
 
+### Ajouté
+
+- Traque : `GET /traque/roles/me` renvoie les rôles actifs de l'usager connecté (directive traque #915).
+- Traque, rôle `traque_admin` : `GET /traque/admin/players` (pagination, recherche par nom ou courriel), `GET|PATCH /traque/admin/players/{user_id}` (`character_name`, `hp_current`, `xp`), `GET|POST /traque/admin/monsters` et `GET|PUT|DELETE /traque/admin/monsters/{id}`. Un monstre déjà combattu ne se supprime pas (`409 monster_in_use`) : le retirer avec `is_alive: false` (#915).
+
+### Modifié
+
+- **BREAKING** — Traque : `POST /traque/players/create` exige 16 ans, quel que soit le mode d'inscription (directive traque #916). Sans date de naissance au compte, le champ `birthdate` (`YYYY-MM-DD`) est requis, puis enregistré au compte. Codes 422 : `birthdate_required`, `invalid_birthdate`, `age_restriction`. Les personnages déjà créés ne sont pas recontrôlés.
+- **BREAKING** — Traque : `POST /traque/monsters/{id}/respawn` est réservé au rôle `traque_admin` (403 sinon). Tout joueur connecté pouvait retirer un monstre de la carte sans combat (#919).
+- `POST /users/register` refuse une `birthdate` inexistante (`2000-02-31`) ou future par « Format birthdate invalide » ; la première était reportée au mois suivant.
+
+- Traque : `GET /traque/monsters/nearby` lit le niveau du personnage en base (1 sans personnage). L'en-tête `X-Player-Level` est ignoré : un client ne peut plus falsifier son niveau, et un navigateur n'a plus d'en-tête CORS à faire autoriser (directive traque #914).
+
 ---
 
 ## [2.41.1] — 2026-12-17

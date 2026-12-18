@@ -5,6 +5,7 @@ namespace AuthGroups\Controllers;
 use AuthGroups\Models\User;
 use AuthGroups\Services\EmailService;
 use AuthGroups\Services\AuthService;
+use AuthGroups\Utils\MinimumAge;
 use AuthGroups\Utils\Response;
 use AuthGroups\Utils\RoleHelper;
 use AuthGroups\Utils\Validator;
@@ -177,15 +178,13 @@ class UserManagerController {
             // Validation âge ≥ 16 (GDPR) via champ birthdate
             $birthdate = $input['birthdate'] ?? null;
             if ($birthdate !== null) {
-                $bd = \DateTime::createFromFormat('Y-m-d', $birthdate);
+                $bd = MinimumAge::parse($birthdate);
                 if (!$bd) {
                     LoggingMiddleware::logExit(422);
                     Response::error('Format birthdate invalide (YYYY-MM-DD)', null, 422);
                     return false;
                 }
-                $bd->setTime(0, 0, 0);
-                $minBirthdate = new \DateTime('today midnight -16 years');
-                if ($bd > $minBirthdate) {
+                if (!MinimumAge::isReached($bd)) {
                     LogService::warning("Inscription refusée — âge insuffisant", ['birthdate' => $birthdate]);
                     LoggingMiddleware::logExit(422);
                     Response::error('Vous devez avoir 16 ans ou plus.', ['error' => 'age_restriction'], 422);
